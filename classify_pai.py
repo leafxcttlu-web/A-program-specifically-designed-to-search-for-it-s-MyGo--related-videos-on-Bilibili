@@ -188,68 +188,84 @@ def classify(title, tags):
 
 
 def main():
+    # 可选的视觉小说旁证表：仅建立 BV -> 依据 的索引。
     vn = {}
     if os.path.exists(VN_CSV):
-        with open(VN_CSV, encoding="utf-8-sig", newline="") as f:
-            for r in csv.DictReader(f):
-                vn[r["bv号"]] = r["归类依据"]
+        with open(VN_CSV, encoding="utf-8-sig", newline="") as file:
+            for row in csv.DictReader(file):
+                bvid = (row.get("bv号") or "").strip()
+                if bvid:
+                    vn[bvid] = row.get("归类依据", "")
 
-    seen, rows = set(), []
-    for src in SOURCES:
-        path = src if os.path.isabs(src) else os.path.join(BASE, src)
-        if not os.path.exists(path):
-            print("跳过（文件不存在）:", src)
-            continue
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            for r in csv.DictReader(f):
-                bv = (r.get("bv号") or "").strip()
-                if not bv or bv in seen:
-                    continue
-                d = (r.get("发布时间") or "")[:10]
-                if D_LO and d < D_LO:
-                    continue
-                if D_HI and d > D_HI:
-                    continue
-                seen.add(bv)
-                rows.append(r)
-
-    rows.sort(key=lambda r: r.get("发布时间") or "")
-
-    # 视觉小说按文档规定并入「九 二创派」，简介硬证据优先于关键词判定。
+    # 直接逐行分类，不再先保存一份完整原始 rows 再二次遍历。
+    # 最终仍按发布时间对每个派系排序，输出顺序与旧版一致。
+    seen = set()
     bucket = collections.defaultdict(list)
-    for r in rows:
-        title, tags = r.get("视频名字", ""), r.get("标签", "")
-        if r["bv号"] in vn:
-            name = "九 二创派"
-            why = "视觉小说（简介硬证据）：" + vn[r["bv号"]]
-        else:
-            name, why = classify(title, tags)
-        bucket[name].append({
-            "视频名字": title,
-            "bv号": r["bv号"],
-            "发布时间": r.get("发布时间", ""),
-            "作者名称": r.get("作者名称", ""),
-            "归类依据": why,
-        })
+    total = 0
 
-    os.makedirs(OUTDIR, exist_ok=True)
-    for filename in os.listdir(OUTDIR):
-        if filename.endswith(".csv"):
-            os.remove(os.path.join(OUTDIR, filename))
+    for source in SOURCES:
+        path = source if os.path.isabs(source) else os.path.join(BASE, source)
+        if not os.path.exists(path):
+            print("跳过（文件不存在）:", source)
+            continue
 
+        with open(path, encoding="utf-8-sig", newline="") as file:
+            for row in csv.DictReader(file):
+                bvid = (row.get("bv号") or "").strip()
+                if not bvid or bvid in seen:
+                    continue
+
+                publish_date = (row.get("发布时间") or "")[:10]
+                if D_LO and publish_date < D_LO:
+                    continue
+                if D_HI and publish_date > D_HI:
+                    continue
+
+                seen.add(bvid)
+                title = row.get("视频名字", "")
+                tags = row.get("标签", "")
+                if bvid in vn:
+                    name = "九 二创派"
+                    basis = "视觉小说（简介硬证据）：" + vn[bvid]
+                else:
+                    name, basis = classify(title, tags)
+
+                bucket[name].append({
+                    "视频名字": title,
+                    "bv号": bvid,
+                    "发布时间": row.get("发布时间", ""),
+                    "作者名称": row.get("作者名称", ""),
+                    "归类依据": basis,
+                })
+                total += 1
+
+    if total == 0:
+        print("没有符合日期范围的输入记录；为避免误清理，未修改输出目录。")
+        return
+
+    # 防止 OUT=. 时误删脚本目录里的 CSV。
+    output_dir = os.path.abspath(OUTDIR)
+    if output_dir == BASE:
+        raise SystemExit("OUT 不能指向脚本所在目录；请指定一个独立的输出目录。")
+    os.makedirs(output_dir, exist_ok=True)
+
+    # 只清理本工具生成的派系 CSV，不碰目录中的其他 CSV 文件。
+    for filename in os.listdir(output_dir):
+        if filename.startswith("派系-") and filename.endswith(".csv"):
+            os.remove(os.path.join(output_dir, filename))
+
+    fieldnames = ["视频名字", "bv号", "发布时间", "作者名称", "归类依据"]
     for name, items in bucket.items():
-        safe = name.replace("/", "、").replace(" ", "")
-        filepath = os.path.join(OUTDIR, f"派系-{safe}.csv")
-        with open(filepath, "w", encoding="utf-8-sig", newline="") as f:
-            writer = csv.DictWriter(
-                f,
-                fieldnames=["视频名字", "bv号", "发布时间", "作者名称", "归类依据"],
-            )
+        items.sort(key=lambda item: item.get("发布时间") or "")
+        safe_name = name.replace("/", "、").replace(" ", "")
+        filepath = os.path.join(output_dir, f"派系-{safe_name}.csv")
+        with open(filepath, "w", encoding="utf-8-sig", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(items)
 
-    print("总条数:", len(rows))
-    for name, items in sorted(bucket.items(), key=lambda kv: -len(kv[1])):
+    print("总条数:", total)
+    for name, items in sorted(bucket.items(), key=lambda pair: -len(pair[1])):
         print(f"{len(items):6d}  {name}")
 
 

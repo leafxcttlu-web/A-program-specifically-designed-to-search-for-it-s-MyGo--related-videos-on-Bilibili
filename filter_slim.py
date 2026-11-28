@@ -124,7 +124,7 @@ RELATED_WORDS = [
     "R.E.T", "Ave", "My天", "so世", "my天", "my万", "soyo", "tomori",
     "random", "MyGO", "a影", "a音", "a睦",
 ]
-_RELATED_NORM = [norm(word) for word in RELATED_WORDS if norm(word)]
+_RELATED_NORM = tuple(dict.fromkeys(norm(word) for word in RELATED_WORDS if norm(word)))
 
 # 明显的其他 IP / 无关游戏内容。
 OFFSITE_WORDS = [
@@ -133,7 +133,7 @@ OFFSITE_WORDS = [
     "原神", "王者荣耀", "英雄联盟", "金铲铲", "第五人格", "蛋仔", "迷你世界",
     "植物大战僵尸", "mc里", "在mc", "用mc", "用我的世界", "minecraft",
 ]
-_OFFSITE_NORM = [norm(word) for word in OFFSITE_WORDS if norm(word)]
+_OFFSITE_NORM = tuple(dict.fromkeys(norm(word) for word in OFFSITE_WORDS if norm(word)))
 
 
 def unrelated_reason(title, basis):
@@ -181,11 +181,8 @@ def process_dir(src_dir):
     for filename in files:
         pai = filename[len("派系-"):-len(".csv")]
         cols, rows = read_pai(os.path.join(src_dir, filename))
-        is_key = any(
-            key.replace("派", "") in pai or key == pai for key in KEY_PAI
-        ) or pai in KEY_PAI
-        cols = list(cols) + ["删除原因" if "删除原因" not in cols else "删除原因2"]
-        cols = list(dict.fromkeys(cols))
+        # 文件名来自 classify_pai.py 的稳定派系名，无需模糊子串匹配。
+        is_key = pai in KEY_PAI
 
         for row in rows:
             row["_title"] = row.get("视频名字", "")
@@ -195,20 +192,28 @@ def process_dir(src_dir):
             row["_t"] = row.get("发布时间", "")
 
         # R1 重传去重：同作者 + 同实质标题，保留最早一条。
-        r1_drop = []
-        groups = {}
+        # 空标题没有足够证据证明是重传，按 BV 号隔离，避免误删不同投稿。
+        r1_groups = {}
         for row in rows:
-            groups.setdefault((row["_up"], norm(row["_title"])), []).append(row)
+            title_norm = norm(row["_title"])
+            title_key = ("标题", title_norm) if title_norm else ("空标题BV", row.get("bv号") or "")
+            r1_groups.setdefault((row["_up"], title_key), []).append(row)
+
+        r1_drop = []
         keep_after_r1 = []
-        for group in groups.values():
-            if len(group) > 1:
-                group_sorted = sorted(group, key=lambda item: item["_t"])
-                keep_after_r1.append(group_sorted[0])
-                for item in group_sorted[1:]:
+        for group in r1_groups.values():
+            if len(group) == 1:
+                keep_after_r1.append(group[0])
+                continue
+            # 与稳定排序后取首条等价，但无需为整组创建排序副本。
+            first_index, first_row = min(
+                enumerate(group), key=lambda pair: (pair[1]["_t"], pair[0])
+            )
+            keep_after_r1.append(first_row)
+            for index, item in enumerate(group):
+                if index != first_index:
                     item["_why"] = "R1重传去重·同作者同标题"
                     r1_drop.append(item)
-            else:
-                keep_after_r1.append(group[0])
 
         # R2 系列压缩：同作者 + 同主干 + 带集数标记，>=3 条留首尾。
         r2_drop = []
@@ -226,11 +231,18 @@ def process_dir(src_dir):
         keep_after_r2 = []
         for key, group in series_groups.items():
             if key[0] != "单条" and len(group) >= 3:
-                group_sorted = sorted(group, key=lambda item: item["_t"])
-                keep_after_r2.extend([group_sorted[0], group_sorted[-1]])
-                for item in group_sorted[1:-1]:
-                    item["_why"] = "R2系列中间集·同系列留首尾"
-                    r2_drop.append(item)
+                # 用 (时间, 原始顺序) 保持稳定排序的首尾语义，避免整组排序。
+                first_index, first_row = min(
+                    enumerate(group), key=lambda pair: (pair[1]["_t"], pair[0])
+                )
+                last_index, last_row = max(
+                    enumerate(group), key=lambda pair: (pair[1]["_t"], pair[0])
+                )
+                keep_after_r2.extend((first_row, last_row))
+                for index, item in enumerate(group):
+                    if index not in (first_index, last_index):
+                        item["_why"] = "R2系列中间集·同系列留首尾"
+                        r2_drop.append(item)
             else:
                 keep_after_r2.extend(group)
 
@@ -269,15 +281,15 @@ def process_dir(src_dir):
                 else:
                     final.extend(group_sorted)
 
-        out_cols = [col for col in cols if not col.startswith("删除原因")]
+        output_columns = [col for col in cols if not col.startswith("删除原因")]
         write_csv(
             os.path.join(dst_dir, filename),
-            out_cols,
+            output_columns,
             sorted(final, key=lambda item: item["_t"]),
         )
 
         for item in r1_drop + r2_drop + r3_drop + r4_drop:
-            record = {col: item.get(col, "") for col in out_cols}
+            record = {col: item.get(col, "") for col in output_columns}
             record["派系"] = pai
             record["删除原因"] = item.get("_why", "")
             removed_all.append(record)
