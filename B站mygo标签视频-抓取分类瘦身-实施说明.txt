@@ -1,0 +1,1383 @@
+================================================================================
+B 站「视频标签带 mygo」抓取 + 派系分类 + 瘦身   完整实施说明
+================================================================================
+写给接手的 AI：本文自包含。照第 1~6 节顺序做完，即可复现全流程。
+所有代码均为真实跑通版本（已在 9 个时间区间、共 279196 条真实数据上验证）。
+你不需要重新设计任何逻辑，只需要改日期、跑命令、按第 6 节核对。
+
+
+================================================================================
+第 0 节 这套东西要解决什么问题
+================================================================================
+需求：在 B 站找出「指定日期发布、且【视频标签】里带 mygo」的所有视频，
+输出四列：视频名字 / bv号 / 发布时间 / 作者名称，
+再按用户自建的「派系之争」十四派体系逐派拆分成多个表格交付。
+
+三个必须记住的硬性口径（用户原话确立的，不能自行放宽）：
+1) 必须按【标签】筛 mygo。绝不能用「标题含 mygo」代替——标题里没有 mygo
+   但标签里有 mygo 的视频占绝大多数，用标题筛会漏掉九成以上。
+2) 输出字段固定为：视频名字、bv号、发布时间、作者名称。
+   另外可附第五列「归类依据」，写明该条是靠哪个词归入某派的，供人工复核。
+3) CSV 一律用 UTF-8-SIG 编码（带 BOM），因为用户会用 Excel 双击打开，
+   无 BOM 的 UTF-8 在 Excel 里中文必乱码。
+
+
+================================================================================
+第 1 节 环境与前置条件
+================================================================================
+1.1 需要 Python 3.10 以上，并安装 bilibili-api-python：
+
+      pip install bilibili-api-python
+
+    本方案实测版本：bilibili-api-python 17.4.2。
+
+1.2 【重要】确认哪个解释器装了库。
+    如果机器上有多个 Python（例如另一个发行版自带的 python），
+    `python` 命令可能指向没装库的那个，报 ModuleNotFoundError: No module named 'bilibili_api'。
+    本次实测的解决办法是用启动器指定版本：
+
+      py -3.15 -c "import bilibili_api; print(bilibili_api.__file__)"
+
+    接手前先跑这一行确认。谁打印得出路径，后面所有命令就用谁。
+    下文统一写 `py -3.15`，你按自己的实际情况整体替换成 `python` 或 `py -3.11` 等。
+
+1.3 登录凭据：不需要。全流程匿名抓取（不传 sessdata）。
+    代价是个别需要登录才可见的结果拿不到，实测对总量影响很小。
+
+1.4 建一个空工作目录，把本文第 3/4/5 节的三个代码块分别另存为
+    fetch_mygo.py、classify_pai.py、filter_slim.py，放在同一个目录下。
+    脚本内部都用「自身所在目录」作为基准路径，所以放哪都行，产物也会落在那。
+
+
+================================================================================
+第 2 节 总体流程（四步）
+================================================================================
+  步骤        命令                                       产出
+  -----------------------------------------------------------------------------
+  1 抓取   py -3.15 fetch_mygo.py 起 止 输出.csv      一张总表（含标签列）
+  2 核对   见第 6 节代码                                确认无整天缺失、无截断
+  3 分类   py -3.15 classify_pai.py 总表.csv LO=起 HI=止 OUT=子目录
+                                                    16 个 派系-*.csv
+  4 瘦身   py -3.15 filter_slim.py 子目录             子目录-精简\ （16 派 + 回收清单 + 报告）
+
+  交付时只交「子目录-精简」里的东西（16 个派系表 + 回收-被删条目.csv + 瘦身报告.txt）。
+  抓取总表与未瘦身的分类目录属于中间产物，不要交给用户。
+
+  区间太长要分批。单次建议不超过 6 个月，超过就按月/季度分段跑，每段独立一套产出。
+
+
+================================================================================
+第 3 节 脚本一：fetch_mygo.py（抓取）
+================================================================================
+3.1 为什么必须自动切时间窗（这是整个脚本存在的唯一理由）
+    B 站搜索接口有两个硬限制：
+      a) 单次查询返回的结果总数封顶 1000 条（numResults 最大 1000，取不到第 1001 条）；
+      b) 最多只能翻到第 20 页，每页 50 条 = 1000 条，和上限刚好咬合。
+    一个热门关键词一个月的投稿量就可能超过 1000 条。直接一把查必然漏，而且
+    「漏了」这件事不会报错，只会安静地少给你数据——所以必须靠切窗把每窗结果压到
+    1000 以下。本脚本的做法：先问总数，超线就把时间区间对半切，递归直到不超线。
+
+    实测数据粒度，供你判断自己的窗口该切多细：
+      2025-01-31 单日 577 条；任意 2 天即可顶到 1000 上限。
+      → 所以「按天切」在高峰期不够用，必须能切到小时。这就是 3.2 里时间粒度补丁的用途。
+
+3.2 窗口语义：脚本内部一律用 [a, b) 右端不含的 datetime 区间。
+    实测接口 time_end 是不含当天的：time_start=7-30 00:00、time_end=7-31 00:00
+    只返回 7-30 的内容。所以主流程把右端取成「结束日 +1 天的 00:00」来覆盖结束日全天。
+
+3.3 一个必须处理的副作用：因为右端要 +1 天，每个区间都会额外带出
+    「结束日次日 00:00:00」这一时刻的条目（实测多 1~5 条）。
+    这些不属于目标区间，由第 4 节分类脚本的 LO=/HI= 参数过滤剔除。
+    你如果跳过过滤，总数会比真实值虚高几条，且区间边界上会出现不属于该区间的视频。
+
+3.4 完整代码 fetch_mygo.py
+```python
+# -*- coding: utf-8 -*-
+"""B站 mygo 标签视频抓取器（自动分段版）
+
+为什么要有这个脚本：
+  B 站搜索接口有两个硬限制——
+    1) 单次搜索结果总数封顶 1000 条（numResults 最大 1000）；
+    2) 最多只能翻到第 20 页。
+  "2023-07-30 至今"这个跨度里 mygo 相关视频远超 1000 条，直接一把查必然漏。
+  所以本脚本自动把时间跨度二分切窗，保证每个窗口的结果数不超限，再逐窗翻页抓全。
+
+标签判定：
+  搜索结果条目自带 tag 字段（逗号分隔的标签串），直接用它筛，省掉每视频一次额外请求；
+  个别条目 tag 为空时，回退调用视频页 get_tags 补齐。
+  判定口径：标签按逗号拆开后，任一项去掉空格转小写包含 "mygo" 即命中。
+
+输出：
+  CSV，UTF-8-SIG（Excel 双击不乱码），列 = 视频名字,bv号,发布时间,作者名称,标签
+  另有 <输出名>.done.txt 记录已抓过的"窗口+页"，中断后重跑自动跳过。
+
+用法：
+  py fetch_mygo.py                      # 用文件底部的默认起止日期
+  py fetch_mygo.py 2023-07-30 2026-11-28 mygo_all.csv
+"""
+
+import csv
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta
+
+from bilibili_api import search, sync, video
+import bilibili_api.search as _search_mod
+
+# ==================== 时间粒度补丁 ====================
+# 库自带的 to_timestamps 只接受 "YYYY-MM-DD"，窗口最小只能到 1 天。
+# 2025 年起单日命中已逼近接口 1000 条上限，按天切会出现无法再细分的死循环，
+# 这里换成支持到小时/分钟的实现。
+_TIME_FMTS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d")
+
+
+def _to_timestamps(time_start, time_end):
+    out = []
+    for s in (time_start, time_end):
+        parsed = None
+        for f in _TIME_FMTS:
+            try:
+                parsed = datetime.strptime(s, f)
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            raise ValueError("时间格式错误: %s" % s)
+        out.append(int(parsed.timestamp()))
+    if out[0] >= out[1]:
+        raise ValueError("起始时间必须早于结束时间。")
+    return out[0], out[1]
+
+
+_search_mod.to_timestamps = _to_timestamps
+
+# ==================== 配置 ====================
+KEYWORD = "mygo"
+TAG_HIT = "mygo"            # 标签命中词（子串、忽略大小写与空格）
+PAGE_SIZE = 50              # B 站单页上限
+SAFE_TOTAL = 950            # 窗口结果数超过此值就继续二分（留余量，防 1000 封顶漏抓）
+MAX_PAGE = 20               # 接口翻页上限
+REQ_GAP = 0.6               # 相邻请求最小间隔（秒），调小会增加风控概率
+CSV_HEADER = ["视频名字", "bv号", "发布时间", "作者名称", "标签"]
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+_args = sys.argv[1:]
+DATE_START = _args[0] if len(_args) > 0 else "2023-07-30"
+DATE_END = _args[1] if len(_args) > 1 else "2026-11-28"
+OUT_CSV = _args[2] if len(_args) > 2 else "mygo_20230730_now.csv"
+if not os.path.isabs(OUT_CSV):
+    OUT_CSV = os.path.join(HERE, OUT_CSV)
+DONE_LOG = OUT_CSV + ".done.txt"
+
+seen_bvid = set()
+rows = []
+done_keys = set()
+req_count = 0
+limit_hits = 0
+
+
+# ==================== 工具 ====================
+def clean(text):
+    return HTML_TAG_RE.sub("", str(text or "")).strip()
+
+
+def fmt(ts):
+    try:
+        return datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return ""
+
+
+def day(s):
+    return datetime.strptime(s, "%Y-%m-%d")
+
+
+def to_dt(s):
+    """解析 "YYYY-MM-DD" 或 "YYYY-MM-DD HH:MM:SS"。"""
+    for f in _TIME_FMTS:
+        try:
+            return datetime.strptime(s, f)
+        except ValueError:
+            continue
+    raise ValueError("时间格式错误: %s" % s)
+
+
+def dt_str(dt):
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def date_str(dt):
+    return dt.strftime("%Y-%m-%d")
+
+
+def log_done(msg):
+    print(msg, flush=True)
+
+
+def progress(win, page, pages, kept):
+    bar = ("#" * int(18 * (page / pages if pages else 1))).ljust(18, "-")
+    print(f"\r[{bar}] {win} 第{page}/{pages}页  累计命中{kept}  已抓{req_count}次请求   ",
+          end="", flush=True)
+
+
+def throttle():
+    global last_gap
+    now = time.time()
+    wait = REQ_GAP - (now - last_gap)
+    if wait > 0:
+        time.sleep(wait)
+    last_gap = time.time()
+
+
+last_gap = 0.0
+
+
+def api_span(a, b):
+    """窗口内部一律用 datetime，语义为 [a, b)（右端不含）。
+    实测接口 time_end 为不含：time_start=7-30 00:00, time_end=7-31 00:00 只返回 7-30。"""
+    return dt_str(a), dt_str(b)
+
+
+def search_page(a, b, page):
+    """抓一页搜索结果；限流时退避重试。返回 list 或 None。"""
+    global req_count, limit_hits
+    ts_a, ts_b = api_span(a, b)
+    for attempt in range(1, 5):
+        throttle()
+        req_count += 1
+        try:
+            resp = sync(search.search_by_type(
+                keyword=KEYWORD,
+                search_type=search.SearchObjectType.VIDEO,
+                order_type=search.OrderVideo.PUBDATE,
+                page=page, page_size=PAGE_SIZE,
+                time_start=ts_a, time_end=ts_b,
+            ))
+            limit_hits = 0
+            return (resp or {}).get("result") or []
+        except Exception as err:
+            code = getattr(err, "code", None)
+            if code in (-412, -509, 412, 509):
+                limit_hits += 1
+                back = min(20 * limit_hits, 120)
+                print(f"\n  触发限流(code={code})，退避 {back}s 后重试", flush=True)
+                time.sleep(back)
+                if limit_hits >= 6:
+                    print("  连续限流过多，本窗口放弃", flush=True)
+                    return None
+                continue
+            if attempt == 4:
+                print(f"\n  请求失败：{type(err).__name__} {str(err)[:60]}", flush=True)
+                return None
+            time.sleep(3)
+    return None
+
+
+def total_count(a, b):
+    """取该窗口的结果总数。1000 表示被封顶，需要继续细分。"""
+    global req_count
+    ts_a, ts_b = api_span(a, b)
+    for attempt in range(4):
+        throttle()
+        req_count += 1
+        try:
+            resp = sync(search.search_by_type(
+                keyword=KEYWORD,
+                search_type=search.SearchObjectType.VIDEO,
+                order_type=search.OrderVideo.PUBDATE,
+                page=1, page_size=1, time_start=ts_a, time_end=ts_b,
+            ))
+            return int((resp or {}).get("numResults") or 0)
+        except Exception:
+            time.sleep(4)
+    return -1
+
+
+# ==================== 标签判定 ====================
+def tags_from_result(item):
+    raw = item.get("tag") or item.get("tags") or ""
+    if isinstance(raw, list):
+        return [str(t.get("tag_name") if isinstance(t, dict) else t) for t in raw]
+    return [t.strip() for t in str(raw).replace("，", ",").split(",") if t.strip()]
+
+
+def tags_from_page(bvid):
+    """回退：向视频页要标签。"""
+    try:
+        tags = sync(video.Video(bvid=bvid).get_tags())
+    except Exception:
+        return None
+    if not isinstance(tags, list):
+        return None
+    out = []
+    for t in tags:
+        name = t.get("tag_name") if isinstance(t, dict) else str(t)
+        if name:
+            out.append(str(name))
+    return out
+
+
+def hits(tags):
+    for t in tags or []:
+        if TAG_HIT in t.lower().replace(" ", ""):
+            return True
+    return False
+
+
+# ==================== 写入 ====================
+def load_state():
+    """续跑：读回已完成窗口/页与已收录 bvid。"""
+    if os.path.exists(DONE_LOG):
+        with open(DONE_LOG, "r", encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if s.startswith("PAGE|"):
+                    done_keys.add(s)
+                elif s and not s.startswith("#"):
+                    seen_bvid.add(s)
+        print(f"续跑：已完成 {len(done_keys)} 个页面，已收录 {len(seen_bvid)} 个视频")
+    if os.path.exists(OUT_CSV):
+        with open(OUT_CSV, "r", encoding="utf-8-sig", newline="") as f:
+            rd = csv.reader(f)
+            header = next(rd, None)
+            for r in rd:
+                if len(r) >= 4 and r[1] in seen_bvid:
+                    rows.append(r)
+
+
+def mark_done(key):
+    done_keys.add(key)
+    with open(DONE_LOG, "a", encoding="utf-8") as f:
+        f.write(key + "\n")
+
+
+def save_csv():
+    with open(OUT_CSV, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_HEADER)
+        w.writerows(rows)
+
+
+def add_row(item, tags):
+    bvid = clean(item.get("bvid"))
+    if not bvid or bvid in seen_bvid:
+        return False
+    seen_bvid.add(bvid)
+    title = clean(item.get("title"))
+    up = clean(item.get("author") or item.get("uname"))
+    pub = fmt(item.get("pubdate") or item.get("pubtime"))
+    rows.append([title, bvid, pub, up, "、".join(tags)])
+    with open(DONE_LOG, "a", encoding="utf-8") as f:
+        f.write(bvid + "\n")
+    return True
+
+
+# ==================== 时间窗切分 ====================
+MIN_WINDOW_SEC = 3600       # 最小窗口 1 小时；仍超限则接受并记录告警
+
+
+def split_windows(a, b, depth=0):
+    """把 [a,b) 递归切成结果数不超限的子窗口。a/b 为 datetime，返回 (dt,dt) 列表。"""
+    span = int((b - a).total_seconds())
+    n = total_count(a, b)
+    tag = "  " * depth + "[%s ~ %s)" % (dt_str(a), dt_str(b))
+    if n < 0:
+        log_done(f"{tag} 计数失败，跳过")
+        return []
+    if n <= SAFE_TOTAL:
+        log_done(f"{tag} 结果 {n} 条，作为一个窗口抓取")
+        return [(a, b)]
+    if span <= MIN_WINDOW_SEC:
+        log_done(f"{tag} 结果 {n} 条已超安全线但窗口已到最小粒度，按上限抓取（可能不完整）")
+        return [(a, b)]
+    mid = a + timedelta(seconds=max(MIN_WINDOW_SEC // 2, span // 2))
+    if mid >= b or mid <= a:
+        mid = a + timedelta(seconds=span / 2.0)
+    log_done(f"{tag} 结果 {n} 条超过安全线，二分")
+    return split_windows(a, mid, depth + 1) + split_windows(mid, b, depth + 1)
+
+
+# ==================== 主流程 ====================
+def main():
+    print("=" * 68)
+    print("B站 mygo 标签视频抓取器（自动分段）")
+    print(f"  关键词：{KEYWORD}   标签命中：包含 {TAG_HIT}")
+    print(f"  时间：{DATE_START} ~ {DATE_END}")
+    print(f"  输出：{OUT_CSV}")
+    print("=" * 68)
+
+    load_state()
+
+    print("\n第 1 步：按结果数量自动切分时间窗…")
+    windows = split_windows(to_dt(DATE_START + " 00:00:00"),
+                            to_dt(DATE_END + " 00:00:00") + timedelta(days=1))
+    print(f"\n共 {len(windows)} 个时间窗。开始逐窗抓取。\n")
+
+    hit_total = 0
+    for idx, (a, b) in enumerate(windows, 1):
+        n = total_count(a, b)
+        sa, sb = dt_str(a), dt_str(b)
+        if n <= 0:
+            log_done(f"({idx}/{len(windows)}) [{sa} ~ {sb}) 无结果，跳过")
+            continue
+        pages = min(MAX_PAGE, (n + PAGE_SIZE - 1) // PAGE_SIZE)
+        for p in range(1, pages + 1):
+            key = f"PAGE|{sa}|{sb}|{p}"
+            if key in done_keys:
+                continue
+            items = search_page(a, b, p)
+            if items is None:
+                break
+            for it in items:
+                tags = tags_from_result(it)
+                if not tags:
+                    tags = tags_from_page(clean(it.get("bvid"))) or []
+                if hits(tags):
+                    if add_row(it, tags):
+                        hit_total += 1
+            progress(f"{a}~{b}", p, pages, hit_total)
+            mark_done(key)
+            if len(items) < PAGE_SIZE:
+                break
+        save_csv()
+
+    save_csv()
+    print(f"\n\n{'=' * 68}")
+    print(f"完成。请求 {req_count} 次，命中 mygo 标签 {len(rows)} 条。")
+    print(f"结果文件：{OUT_CSV}")
+    print("=" * 68)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        save_csv()
+        print("\n已手动中断，当前结果已保存，重跑会自动续接未完成的窗口/页。")
+```
+
+3.5 运行方式（务必重定向日志，见 3.7）
+      py -3.15 fetch_mygo.py 2026-07-01 2026-11-28 mygo_20260701_20261128.csv \
+          > fetch_2026JulNov.log 2>&1
+
+    半年区间实测：约 1300 次请求、15~25 分钟。属长任务，建议后台跑。
+
+3.6 断点续跑机制
+    每抓完一页，往 <输出.csv>.done.txt 追加一行 `PAGE|起始时刻|结束时刻|页码`；
+    每收录一条，追加一行 bv号。重跑时先读回这两个集合，已完成的页直接跳过。
+    → 中断后直接重复同一条命令即可续接，不要删 .done.txt，也不要删 CSV。
+    → 反过来：如果你改了日期范围或想重抓，必须先删掉 <输出.csv> 和 <输出.csv>.done.txt，
+      否则会因「页已完成」而抓不到新数据。
+
+3.7 【最容易踩的坑】曾经写出过一个无限递归，务必不要退回旧写法
+    症状：日志里同一个时间窗反复出现上百次，进程不退出、条数不增长。
+    根因：早期版本用「字符串日期」做窗口，判断条件是 span <= 0。当窗口缩到只剩 2 天、
+          而单日已超 1000 上限时，取中点会得到与右端点相同的日期，
+          左分支递归回到完全相同的窗口 → 无限递归（实测同一窗口重复 180 次）。
+    现在的版本怎么避免的：窗口改用 datetime 时刻（可切到秒），判断条件用
+          span <= MIN_WINDOW_SEC（3600 秒）并强制 mid 至少前进 1800 秒。
+    三条不可删的保险，改动时请保留：
+      a) 第 3.2/3.4 节的时间粒度补丁（库原生只到天，不补就永远切不到小时）；
+      b) span <= MIN_WINDOW_SEC 时「接受并继续抓 + 打印告警」，而不是继续递归；
+      c) mid 的 max(MIN_WINDOW_SEC // 2, span // 2) 兜底。
+    验收办法：跑完看日志
+      grep -c "最小粒度" fetch_xxx.log
+      返回 0 = 没有任何窗口被上限截断，数据完整；
+      返回 N>0 = 有 N 个窗口可能不完整，须在交付说明里写明哪几个小时可能缺数据。
+
+3.8 风控
+    REQ_GAP = 0.6 秒是实测能稳定跑完的间隔，不要调小。
+    脚本对 -412/-509 会指数退避（最多 120 秒）重试，连续 6 次放弃该窗口。
+    放弃的窗口会在日志留一行，交付前必须 grep 检查有没有「放弃」「计数失败」「请求失败」。
+    注意：批量抓取属于自动化访问，违反 B 站用户协议，账号有被风控的风险。
+    本方案用匿名（无 cookie）方式降低影响，但风险不为零——这一点必须告知用户。
+
+
+================================================================================
+第 4 节 脚本二：classify_pai.py（按「派系之争」十四派归类）
+================================================================================
+4.1 判据的来源
+    用户有一份自建文档《启程-派系之争》，定义了十四个派别及各自「判据」行。
+    下面代码里每一派的关键词表都是从该文档原文提炼的，不是凭空发明的分类。
+    十四派 + 两个特殊桶：
+      〇 官方企划内容（文档每章都把「官方 / 二创」分栏记录，故单列）
+      一 游戏派      二 演奏派      三 MAD派     四 剧情分析派   五 中之人派
+      六 meme派     七 翻唱派      八 AI派      九 二创派       十 剧场派
+      十一 建模画图派  十二 二创歌曲  十三 mujica  十四 鬼畜派
+      其他 / 待定名派（兜底桶，任何判据都没命中的落这里）
+
+    用户确立的三条口径，写代码时必须遵守：
+      - 「视觉小说」不是独立派，它就归九 二创派（用户原话：它就是二创派）。
+      - AI 派只算「AI 唱」；AI 换头/换脸演一段归剧场派（文档判据如此）。
+      - 一条视频只归一派，按优先级顺序取最先命中的，避免跨文件重复计数。
+
+4.2 【关键设计】官方桶必须放在最后兜底
+    第一版把「〇 官方企划内容」放在判据表最前面，结果误吞了 4 条明显是二创的视频
+    （因为官方 MV 的标题里也常带「翻唱」「MV」等二创词，先被官方判据抢走了）。
+    修正办法：把官方判据挪到十四派之后作为兜底——
+    只要还有任一「二创形态」证据就先归二创各派，官方判据只在毫无其它证据时生效。
+    修正后误吞降到 0 条。这一条已写进代码注释，改判据顺序时不要动它。
+
+4.3 关键词表的「宽度」是踩坑调出来的，两处不要放宽：
+      - 三 MAD 派里的「扭曲」最初写成裸 r"扭曲"，误吞大量无关视频，
+        已收紧为 r"扭曲\s*mad|扭曲文学"。不要改回裸词。
+      - 各派关键词同时匹配「标题 + 标签」两个字段（代码里 hay = title + " " + tags）。
+
+4.4 LO=/HI= 的作用（见 3.3）：剔除时区边界越界条目。
+    分类时传 LO=起始日 HI=结束日（含首含尾），比抓取区间更准。
+    历次实测剔出的都是发布时间正好等于「结束日 +1 天 00:00:00」的条目，
+    例如 2025 批次剔出 BV1F36oYPEaF，2024 下半年批次剔出 BV1RQg7etERt，
+    2026 上半年批次剔出 5 条（BV1U9Tc66EXA 等）。
+
+4.5 完整代码 classify_pai.py
+```python
+# -*- coding: utf-8 -*-
+"""按《启程-派系之争》文档定义的派系体系，给标签带 mygo 的视频逐条归类。
+
+判据全部取自文档原文（第【一】~【十四】派及其"判据："行，以及每章"官方 / 二创"的分栏结构）。
+顺序即优先级：一条视频只落进最先命中的那一派，避免跨文件重复计数。
+每条命中词都写进"归类依据"列，方便逐条复核与纠错。
+"""
+import csv, re, sys, os, collections
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+# 参数：若干输入表；OUT=输出目录 指定结果存放位置（默认「派系分类」）；
+# LO=/HI=起止日期（YYYY-MM-DD，含首含尾）可按发布时间过滤。
+_args = sys.argv[1:]
+_out = [a for a in _args if a.startswith("OUT=")]
+_lo = [a for a in _args if a.startswith("LO=")]
+_hi = [a for a in _args if a.startswith("HI=")]
+SOURCES = [a for a in _args
+           if not a.startswith(("OUT=", "LO=", "HI="))] or ["标签带mygo_2023-07-30至2024-01-01.csv"]
+OUTDIR = os.path.join(BASE, _out[0][4:] if _out else "派系分类")
+D_LO = _lo[0][3:] if _lo else ""
+D_HI = _hi[0][3:] if _hi else ""
+
+# 视觉小说证据（已用简介硬证据确认），文档规定归入「九 二创派」
+VN_CSV = os.path.join(BASE, "标签带mygo-视觉小说类.csv")
+
+def R(*pats):
+    """合并多条正则为一个（不区分大小写）。"""
+    return re.compile("|".join(pats), re.I)
+
+P = []
+
+# 【十三】mujica —— 文档单列一派，属主题维度，优先于形态判定
+P.append(("十三 mujica", R(
+    r"ave\s*mujica", r"\bmujica\b", r"ムージカ",
+    r"黒のバースデイ", r"黑色生日", r"悦楽", r"ヨラク")))
+
+# 【八】AI 派 —— 判据：AI 唱。只算「唱」；AI 换头/换脸演一段归剧场派
+P.append(("八 AI派", R(
+    r"ai[（(】]?\s*(高松|长崎|椎名|千早|要|丰川|若叶|灯|爱音|立希|祥|睦|乐奈|素世|soyo|anon|tomori|taki|sakiko|mutsumi|rana)",
+    r"【?ai\s*(唱|翻唱|演唱|cover|扩图|绘画)", r"sovits", r"so-?vits[-\s]?svc", r"\brvc\b",
+    r"diffsinger", r"cevio", r"synthesizer\s*v", r"\bace\s*studio", r"语音合成",
+    r"ai\s*歌声", r"ai\s*模型.*(唱|翻)", r"用ai唱", r"nn-?vc")))
+
+# 【十四】鬼畜派
+P.append(("十四 鬼畜派", R(
+    r"鬼畜", r"金坷垃", r"电棍", r"音\s*mad", r"空耳", r"♿",
+    r"喊麦", r"\brap\b.*(mygo|邦|春日影)", r"抽象.*(mygo|邦)")))
+
+# 【一】游戏派 —— 判据：音游。谱面、实机录屏、跨游移植，都算
+P.append(("一 游戏派", R(
+    r"自制谱", r"谱面", r"曲谱录屏", r"音游", r"\bfcc?\b", r"\bap\b\s*(了|成功|达成)?",
+    r"\bfc/?(ap|全连)", r"邦邦.*(谱|打|演奏|实况|ex|master)",
+    r"gitaria", r"maimai", r"project\s*sekai", r"phigros", r"chunithm", r"チュウマイ",
+    r"中二节奏", r"osu!?", r"太鼓", r"节奏大师", r"钢琴块",
+    r"ex谱", r"master谱", r"跨游?移植", r"涂装", r"皇牌空战", r"\bacc\b", r"极限竞速",
+    r"装甲核心", r"\bac6\b", r"minecraft", r"我的世界", r"roblox", r"节奏天球",
+    r"打歌", r"收歌", r"定数", r"物量", r"手元", r"mv模式", r"\d+\s*miss", r"\bmiss\b",
+    r"手游.*(登场|实况|抽卡|卡池|剧情)", r"抽卡开箱", r"gta.*(预告|mygo)")))
+
+# 【二】演奏派 —— 判据：乐器。钢琴、二胡、皮筋都算；人声演奏官方歌曲也算
+P.append(("二 演奏派", R(
+    r"电吉他", r"木吉他", r"指弹", r"吉他", r"\bguitar\b",
+    r"贝斯", r"\bbass\b", r"bassist", r"架子鼓", r"爵士鼓", r"鼓手", r"打鼓", r"鼓谱",
+    r"叩いてみた", r"叩いて", r"弾いてみた", r"弾いて", r"钢琴", r"电子琴",
+    r"二胡", r"古筝", r"琵琶", r"小提琴", r"大提琴", r"中提琴", r"萨克斯", r"长笛",
+    r"竖笛", r"笛子", r"口琴", r"陶笛", r"手风琴", r"尤克里里", r"三味线", r"尺八",
+    r"唢呐", r"扬琴", r"钢片琴", r"八音盒", r"音乐盒", r"口哨", r"阿卡贝拉",
+    r"a\s*capella", r"\bb-?box\b", r"人声.*演奏", r"嘴.*(模仿|演奏)",
+    r"翻弹", r"弹唱", r"独奏", r"合奏", r"齐奏", r"重奏", r"协奏", r"即兴", r"jams?",
+    r"总谱", r"分谱", r"\btab\b", r"扒谱", r"编配", r"乐器", r"皮筋", r"锯琴",
+    r"演奏", r"和弦", r"gtp", r"(钢琴|吉他|贝斯|鼓|小提琴).{0,6}(版|ver)")))
+
+# 【十二】二创歌曲 —— 文档未写判据，按实例（FC 8-BIT 影色舞）取"官方曲改编成另一种音乐形态"
+P.append(("十二 二创歌曲", R(
+    r"8-?bit", r"像素.*(风|版)", r"remix", r"混音", r"\bdj\b", r"电音", r"house版",
+    r"交响", r"管弦", r"弦乐四重奏", r"曲风", r"风格.*(版|改)",
+    r"爵士版", r"bossa", r"funk版", r"metal版", r"摇滚版", r"disco", r"city\s*pop",
+    r"古风版", r"戏腔", r"唢呐版", r"纯音乐版", r"无人声", r"instrumental",
+    r"lo-?fi", r"八音盒版", r"音乐盒版", r"歌曲串烧", r"金曲串烧")))
+
+# 【七】翻唱派 —— 判据：填词推动剧情，把角色内心活动用歌放出来；不是演奏官方歌
+P.append(("七 翻唱派", R(
+    r"填词", r"中文翻唱", r"翻唱", r"翻自", r"歌ってみた", r"唱了一遍",
+    r"唱一点", r"我唱", r"清唱", r"哼唱", r"唱给", r"唱了(一|半)",
+    r"配唱", r"人声.*(版|cover)", r"cv.*(唱|翻)", r"角色歌", r"印象曲.*(唱|翻)",
+    r"(灯|爱音|立希|祥子|素世|睦|乐奈).{0,4}(唱|翻唱)", r"cover[:：]?\s*(crychic|mygo)")))
+
+# 【三】MAD 派 —— 判据：画面服从歌。混剪、抒情、误解向都算
+P.append(("三 MAD派", R(
+    r"\bmad\b", r"\bamv\b", r"\bmv\b", r"混剪", r"剪辑", r"剪的",
+    r"误解向", r"扭曲向", r"扭曲\s*mad", r"扭曲文学", r"剧情向", r"燃向", r"催泪",
+    r"最适合.{0,12}的一集", r"最.*的一集", r"但是.*(花之塔|塔)", r"花之塔", r"花の塔",
+    r"ktv", r"歌词.*向", r"pv.*(风|版)", r"\bpv】",
+    r"回顾.*(混|剪|mv|向)", r"向.*(amv|mad)", r"love is a long road")))
+
+# 【十】剧场派 —— 判据：造一个情境。AI 换头、原作片段＋鬼畜配音、3D 小剧场
+P.append(("十 剧场派", R(
+    r"小剧场", r"剧场", r"短剧", r"情景(剧|喜剧)", r"鬼畜配音", r"重新配音",
+    r"整活.*(剧|配音|演绎)", r"演绎", r"if线", r"if\s*线", r"假药",
+    r"假如", r"如果(我|直播|她|他)", r"be\s*like", r"重生之", r"当.*(的时候|直播)",
+    r"\bmmd\b", r"源引擎", r"虚幻", r"ue4", r"ue5", r"blender",
+    r"3d.*(短片|小视频|动画|剧)", r"手书", r"fnaf", r"像素动画",
+    r"动画化", r"自制动画", r"小动画", r"真人.*(演绎|剧)", r"换头", r"换脸",
+    r"三国.*(mygo|君忘)", r"语音包对话", r"有声漫", r"广播剧")));
+
+# 【九】二创派 —— 判据：文本作品。一眼能看出是「作品」，不是剧场（含视觉小说）
+P.append(("九 二创派", R(
+    r"视觉小说", r"视觉小説", r"galgame", r"gal\s*game", r"webgal", r"bestdori",
+    r"邻家码农真昼酱", r"动态小说", r"文字游戏",
+    r"小说", r"同人(小说|文|作品)?", r"同人文", r"世界观", r"设定集",
+    r"广播剧", r"音频剧", r"剧情.*(创作|自制|原创)", r"自制剧情", r"原创剧情",
+    r"番外", r"续作", r"第二章", r"第一章", r"前传", r"后日谈", r"日记",
+    r"催眠app", r"时间静止", r"灵魂互换", r"不会忘记",
+    r"别哭", r"祈愿", r"猫希", r"恋人不行", r"想要辅导", r"tno×mygo")))
+
+# 【十一】建模画图派 —— 判据：建模、画像
+P.append(("十一 建模画图派", R(
+    r"建模", r"手办", r"q版", r"粘土人", r"3d模型", r"模型分享", r"模型链接",
+    r"插画", r"同人图", r"绘画", r"板绘", r"手绘", r"水彩", r"油画", r"素描",
+    r"线稿", r"上色", r"绘制", r"画图", r"速写", r"米画师",
+    r"壁纸", r"立绘", r"paint", r"procreate", r"漫画", r"条漫", r"四格",
+    r"群转大头图", r"大头图", r"图\s*赏", r"扩图")))
+
+# 【五】中之人派 —— 判据：真人影像与声音。官方线下小合集、中之人小故事、推特小插曲、被拍到
+P.append(("五 中之人派", R(
+    r"中之人", r"声优", r"cv[:：]", r"羊宫妃那", r"林鼓子", r"立石凛", r"青木阳菜",
+    r"佐々木李子", r"小日向美香", r"ラジラブ", r"twitter", r"推特",
+    r"直播录像", r"生放送", r"放送直前", r"radio", r"电台节目", r"迷子集会",
+    r"见面会", r"活动.*(采访|环节|祝贺)", r"访谈", r"座谈", r"被拍到",
+    r"偶遇", r"街采", r"vlog", r"真人", r"本人", r"演员",
+    r"live\s*house", r"\blive\b.*(录像|片段|直拍|视频)", r"after\s*talk", r"encore",
+    r"老外看", r"外国人看", r"日本人看", r"反应.*(声优|真人)",
+    r"sanzigen", r"デモリール", r"拆.*(cd|唱片)", r"实体.*(cd|专辑)")))
+
+# 【四】剧情分析派 —— 判据：把角色彻底剖开。含元分析，含后期 CP 之争
+P.append(("四 剧情分析派", R(
+    r"分析", r"解读", r"解说", r"解析", r"锐评", r"点评", r"评测", r"浅对比",
+    r"对比", r"考据", r"彩蛋", r"如何看待", r"如何评价", r"如何像",
+    r"是什么", r"意味着", r"看懂", r"理解", r"梳理", r"复盘",
+    r"人物(志|解|析)", r"角色.*(剖|析|解)", r"心理", r"mbti",
+    r"cp(之争|向|分析|讨论|初印象)", r"元分析", r"reaction", r"吐槽", r"吐个槽",
+    r"推荐.*(看|番)", r"是否需要看", r"入坑", r"补番", r"观前", r"无剧透",
+    r"泛式", r"瓶子君", r"lex", r"杂谈", r"聊聊", r"浅谈", r"简介",
+    r"注意.*(细节|对应)", r"对应.*(细节|关系)", r"双声道对照", r"时间线",
+    r"背景.*(设定|介绍)", r"论证", r"给大忙人看", r"\d+分(钟|秒).*(理解|看懂)",
+    r"断章取义", r"熟肉", r"中字.*(访谈|对谈)", r"速通.*(剧情|活动)")))
+
+# 【六】meme 派 —— 判据：无心插柳。一音效、一图、无理取闹，看完会心一笑
+P.append(("六 meme派", R(
+    r"meme", r"梗", r"整活", r"纯享版", r"一分钟", r"一小时", r"30分钟", r"循环播放",
+    r"抽象", r"笑死", r"绷不住", r"蚌埠住", r"名场面", r"离谱", r"闹麻",
+    r"无理取闹", r"会心一笑", r"（乐）", r"破防", r"急了", r"赢麻",
+    r"迷惑", r"沙雕", r"黑丝", r"跑的好快", r"穿鞋", r"多喝热水", r"骂你",
+    r"傻笑", r"瞅你说那", r"窝囊话", r"阴魂不散", r"菜就多练", r"圈圈眼",
+    r"Σ\(", r"那……那我呢", r"猎奇番")))
+
+# 〇 官方企划内容 —— 文档每章都把"官方"与"二创"分栏记录：
+# "官方:主要为新剧情预热和线下线上翻唱并且做宣传小视频"
+# 放在十四派之后兜底：只要还有任一"二创形态"证据就先归二创各派，
+# 官方判据只在没有其它证据时生效，避免把二创误收进来。
+P.append(("〇 官方企划内容", R(
+    r"official\s*(music\s*)?video", r"【\s*official", r"official\s*mv",
+    r"【官方", r"官方\s*(发布|公开|投稿|中字|字幕|live|账号|频道|宣传)",
+    r"(op|ed)完整版", r"op/ed", r"oped", r"[／/]ed\b",
+    r"插入歌", r"挿入歌", r"主题歌", r"片头曲", r"片尾曲",
+    r"活动剧情", r"【cm】", r"特报", r"先行公开", r"先行配信",
+    r"(?:official|公式|动画|新番|番剧|pv)[^,，。]{0,6}预告", r"先行预告", r"正式预告",
+    r"发售", r"発売", r"单曲.*(发售|发行)", r"フルver",
+    r"导向标", r"导向標", r"\btv\s*size\b",
+    r"动画.*(放送|开播|播出)(前夕|直前|倒计时)", r"距离.*动画.*(还有|放送)",
+    r"covered by\s*[燈灯愛爱立祥若]", r"繁中字幕")))
+
+OTHER = "其他 / 待定名派"
+
+def classify(title, tags):
+    hay = title + " " + tags
+    for name, pat in P:
+        m = pat.search(hay)
+        if m:
+            return name, m.group(0).strip()
+    return OTHER, ""
+
+def main():
+    vn = {}
+    if os.path.exists(VN_CSV):
+        for r in csv.DictReader(open(VN_CSV, encoding="utf-8-sig", newline="")):
+            vn[r["bv号"]] = r["归类依据"]
+
+    seen, rows = set(), []
+    for src in SOURCES:
+        p = src if os.path.isabs(src) else os.path.join(BASE, src)
+        if not os.path.exists(p):
+            print("跳过（文件不存在）:", src)
+            continue
+        for r in csv.DictReader(open(p, encoding="utf-8-sig", newline="")):
+            bv = (r.get("bv号") or "").strip()
+            if not bv or bv in seen:
+                continue
+            d = (r.get("发布时间") or "")[:10]
+            if D_LO and d < D_LO:      # 按日期范围过滤，剔掉时区边界越界条目
+                continue
+            if D_HI and d > D_HI:
+                continue
+            seen.add(bv)
+            rows.append(r)
+    rows.sort(key=lambda r: r.get("发布时间") or "")
+
+    # 视觉小说按文档规定并入「九 二创派」，简介硬证据优先于关键词判定
+    bucket = collections.defaultdict(list)
+    for r in rows:
+        t, g = r.get("视频名字", ""), r.get("标签", "")
+        if r["bv号"] in vn:
+            name, why = "九 二创派", "视觉小说（简介硬证据）：" + vn[r["bv号"]]
+        else:
+            name, why = classify(t, g)
+        bucket[name].append({
+            "视频名字": t, "bv号": r["bv号"], "发布时间": r.get("发布时间", ""),
+            "作者名称": r.get("作者名称", ""), "归类依据": why,
+        })
+
+    os.makedirs(OUTDIR, exist_ok=True)
+    for d in os.listdir(OUTDIR):
+        if d.endswith(".csv"):
+            os.remove(os.path.join(OUTDIR, d))
+    for name, lst in bucket.items():
+        safe = name.replace("/", "、").replace(" ", "")
+        fp = os.path.join(OUTDIR, f"派系-{safe}.csv")
+        with open(fp, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=["视频名字", "bv号", "发布时间", "作者名称", "归类依据"])
+            w.writeheader()
+            w.writerows(lst)
+    print("总条数:", len(rows))
+    for name, lst in sorted(bucket.items(), key=lambda kv: -len(kv[1])):
+        print(f"{len(lst):6d}  {name}")
+
+if __name__ == "__main__":
+    main()
+```
+
+4.6 运行方式
+      py -3.15 classify_pai.py mygo_20260701_20261128.csv \
+          LO=2026-07-01 HI=2026-11-28 OUT=派系分类-2026年7-11月
+
+    产出 OUT 目录下 16 个文件，文件名形如 派系-三MAD派.csv、派系-其他、待定名派.csv
+    （代码里把 "/" 换成 "、"、去掉空格，因为 Windows 文件名不允许斜杠）。
+    每个文件五列：视频名字,bv号,发布时间,作者名称,归类依据。
+
+4.7 两个使用注意
+    a) 脚本每次运行会先删掉 OUT 目录下所有 *.csv 再重写。
+       所以 OUT 必须是指定的空目录或专用目录，绝不能指向放别的东西的目录。
+    b) VN_CSV（标签带mygo-视觉小说类.csv）是一个可选的「简介硬证据」旁证表。
+       本次只在早期把视觉小说单独挑出来核过一轮，覆盖到 2024-01-01 为止；
+       后续批次没有这个文件，脚本会自动跳过这段逻辑（if os.path.exists）。
+       没有它不影响主流程，只是九二创派少了少量简介级证据。
+
+4.8 【必须向用户如实声明的归类局限】
+    这是纯文本判据：只看标题 + 标签，不看视频内容、不看简介。后果实测如下：
+      - 十三 mujica 派在后期批次里 100% 仅靠标签命中，归类依据一栏只有命中的标签文本
+        （如 "Ave mujica"），没有任何一条有标题佐证。
+        → 这一派实际含义是「带 mujica 标签的视频」，不等同于用户文档定义的主题派。
+        早期占比：2024上半年 67% → 2024下半年 71% → 2025年5-8月 90% → 之后 100%。
+      - 「其他 / 待定名派」兜底桶稳定占 32%~37%，里面必然有能归派但判据没覆盖到的。
+      - 九二创派带简介硬证据的比例极低（2026 批次 15/1531）。
+    交付时要把这几条写在说明里，不能让用户以为分类是内容级准确的。
+    若用户要求提高准确度，可行方向是：抓简介文本做二次校验（本次未做，
+    因为要给每条额外发一次请求，5 万条即 5 万次请求，成本与风控风险都很高）。
+
+
+================================================================================
+第 5 节 脚本三：filter_slim.py（瘦身，去掉无意义视频）
+================================================================================
+5.1 用户提的要求原文，拆成四条可执行规则
+    用户原话：「主管筛选，保留二创派和 mad 派、翻唱派、分析派，同时把同系列的
+    第一集和可搜索的最后一集保留，无意义的视频我们可大量舍去」。
+    追问后用户又澄清：「不是只有四个，还是那么多，只是其他几个派别可以瘦身或删除
+    无意义的视频」。所以最终规则是：
+
+      十四派全保留，不删任何派别；
+      四个重点派（九二创派、三MAD派、七翻唱派、四剧情分析派）只做最保守的两条规则；
+      其余各派做全部四条规则，允许较大力度删。
+
+    四条规则：
+      R1 重传去重：同作者 + 标题实质相同 → 只留最早一条。      全派做
+      R2 系列压缩：同作者 + 同系列主干 + 标题带集数/分P标记，且该系列 >=3 条
+                   → 只留最早一条（第一集）和最晚一条（站内可搜到的最后一集）。
+                   全派做，正对应「保留第一集和可搜索的最后一集」。
+      R3 无实质内容剔除：标题过短无信息 / 纯表情 / 命中占位测试类词 / 跨游无关。仅非重点派
+      R4 同账号过量：非重点派里单个 UP 超过 15 条的，按时间留最早 15 条，其余删。仅非重点派
+
+    重点派定义写在 KEY_PAI 常量里，要改力度就改这里。
+
+5.2 【最严重的一次误删教训，务必读】
+    R3 第一版判据写成「标题不含本作品相关词 → 判为无关内容删除」，结果一次删掉 6278 条。
+    抽样复核发现大量误删：《我的世界》里还原花咲川场景的视频、春日影的 MIDI 工程、
+    官方 only 场回放、8bit 版稻香……这些全都是有效创作。
+
+    根本原因（这是理解整份数据的关键）：
+      这批数据在抓取阶段已经全部通过「标签含 mygo」筛选了。
+      标签是 UP 自己打的，一个做《我的世界》的 UP 也完全可能给视频打上 mygo 标签，
+      但他的内容可能真的和本作品有关（比如在 MC 里还原动画场景）。
+      → 所以「不能反过来用标题不含本作品词就判定它无关」。标题不含关键词 ≠ 无关。
+
+    修正后的 R3 判据（已写进代码）：
+      只有同时满足 ①标题和归类依据都不含本作品词，且 ②命中一份明确的其它 IP/游戏词表
+      （OFFSITE_WORDS：我的世界、minecraft、gtnh、原神、星铁…）才判跨游无关。
+      两道门同时开才删。
+      另外把「补档」从删词表移除了（补档 = 原视频被删后重传，是有价值的行为）；
+      短标题只要含角色名就不判「无信息」（如「灯」「小祥，换装」这类要留）；
+      RELATED_WORDS 里补了大量圈内昵称（小祥、哈基米、偷摸零、欧内的手…）。
+
+    效果：删除率从 33.9% 收敛到 17.9%~23.6%，误删基本消除。
+
+5.3 【第二个必须修的 bug】作者名为空 = 账号已注销
+    B 站对已注销账号不返回作者名，这类条目「作者名称」列是空字符串。
+    早期代码用 r["_up"] = r.get("作者名称","") 取值，于是所有空值被归成同一个「账号」，
+    R1 和 R4 把它们当成同一个人：R4 每号只留 15 条 → 一个 194 条的空作者群体
+    会被误删约 150 条。
+
+    修正：空作者名用 bv号 拼出唯一 key，使每条各自独立：
+      r["_up"] = _up_raw if _up_raw else "(已注销账号)" + r.get("bv号", "")
+
+    已核查各批受影响情况（这是真实核查结果，不是估计）：
+      2025年1-4月批：回收清单里 166 条空作者被删，其中 159 条是被该 bug
+                     以「同账号过量」误删（mujica 136 条、其他派 30 条）→ 需重跑修复
+      2025年5-8月批：0 条
+      2025年9-12月批：0 条
+      2026上半年批： 0 条
+      2026年7-11月批：已修复，194 条空作者里只有 6 条因标题本身无信息被删
+    接手方如果你要处理历史批次，先按第 6.4 节的代码查一遍回收清单的空作者数。
+
+5.4 完整代码 filter_slim.py
+```python
+# -*- coding: utf-8 -*-
+"""派系表瘦身器
+
+规则（对全部派系文件生效）：
+  R1 重传去重：同作者 + 标题实质相同 → 只留最早一条
+  R2 系列压缩：同作者 + 同系列主干 + 标题带集数/分P标记，且该系列 >=3 条
+     → 只留最早一条（第一集）和最晚一条（站内可搜到的最后一集），中间集删掉
+  R3 无实质内容剔除（仅对非重点派）：标题去掉符号后过短 / 命中"占位·测试·补档"类词
+  重点派 = 九二创派、三MAD派、七翻唱派、四剧情分析派 —— 只做 R1+R2，不做 R3
+
+输出：
+  <原目录>-精简\派系-*.csv      瘦身后各派
+  <原目录>-精简\回收-被删条目.csv  每一条被删的原文 + 删除原因（可复核、可还原）
+  <原目录>-精简\瘦身报告.txt      逐派前后条数、各规则命中数
+
+用法：py -3.15 filter_slim.py 派系分类-2024下半年
+"""
+
+import csv
+import os
+import re
+import sys
+import unicodedata
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+KEY_PAI = ["九二创派", "三MAD派", "七翻唱派", "四剧情分析派"]
+
+# ---------- 文本归一 ----------
+PUNCT = "【】〔〕「」『』〈〉《》()（）[]{}｛｝·、，。．．！!？?~～—－\\-_＋+*#&@%￥$^|/\\\\:：;；'\"“”‘’ \t\u3000"
+
+
+def norm(t):
+    t = unicodedata.normalize("NFKC", str(t or ""))
+    t = t.lower()
+    return "".join(c for c in t if c not in PUNCT)
+
+
+def core_len(t):
+    return len(norm(t))
+
+
+# ---------- 集数 / 分P 标记 ----------
+CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+CN_NUM = "零一二三四五六七八九十百两"
+
+EP_PATTERNS = [
+    re.compile(r"第\s*([0-9]{1,3}|[%s]{1,4})\s*[集话話辑期章篇]" % CN_NUM),
+    re.compile(r"(?:ep|epi?|part|pt|p|#|＃|vol|卷|话|集|期)\s*\.?\s*([0-9]{1,3})", re.I),
+    re.compile(r"[\(（\[【]\s*([0-9]{1,3})\s*[\)）\]】]"),
+    re.compile(r"[%s]" % CIRCLED),
+    re.compile(r"第\s*([一二三四五六七八九十]{1,3})\s*[、，,]?\s*(?=.)"),
+    re.compile(r"(?:^|[\s\-—|｜])([0-9]{1,3})\s*$"),
+    re.compile(r"(?:上|中|下)\s*[\)）\]】]?\s*$"),
+    re.compile(r"其\s*[一二三四五六七八九十]"),
+]
+
+
+def has_ep_mark(t):
+    for pat in EP_PATTERNS:
+        if pat.search(str(t or "")):
+            return True
+    return False
+
+
+def strip_marks(t):
+    """去掉集数标记后的系列主干。"""
+    s = unicodedata.normalize("NFKC", str(t or "")).lower()
+    s = re.sub(r"第\s*[0-9]{1,3}|[%s]{1,4}\s*[集话話辑期章篇]" % CN_NUM, "", s)
+    s = re.sub(r"第\s*[%s]{1,3}" % CN_NUM, "", s)
+    s = re.sub(r"(?:ep|epi?|part|pt|p|#|＃|vol)\s*\.?\s*[0-9]{1,3}", "", s, flags=re.I)
+    s = re.sub(r"[\(（\[【]\s*[0-9]{1,3}\s*[\)）\]】]", "", s)
+    s = re.sub(r"[%s]" % CIRCLED, "", s)
+    s = re.sub(r"(?:^|[\s\-—|｜])[0-9]{1,3}\s*$", "", s)
+    s = re.sub(r"(?:上|中|下)\s*[\)）\]】]?\s*$", "", s)
+    s = re.sub(r"其\s*[一二三四五六七八九十]", "", s)
+    return norm(s)
+
+
+# ---------- 无实质内容 ----------
+JUNK_WORDS = [
+    "测试", "试验", "占位", "调试", "凑数", "发错", "误传", "误发", "手滑",
+    "重新上传", "重新发", "删除重发", "改名重发", "备份", "临时",
+    "随手拍", "随手记录", "记录一下", "随便发的", "不知道发什么", "没有内容",
+    "仅自己可见", "仅粉丝可见", "被删重发", "找回账号", "账号找回",
+    "冒个泡", "水一条", "水一贴", "水个视频", "签到",
+    "日报", "碎碎念", "胡言乱语", "发疯记录",
+]
+
+EMOJI_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D\u2190-\u21FF\u2B00-\u2BFF]")
+
+
+def junk_reason(title):
+    s = str(title or "")
+    for w in JUNK_WORDS:
+        if w in s:
+            return "命中无实质内容词·" + w
+    n = norm(s)
+    hits_work = any(w in n for w in _RELATED_NORM)
+    if core_len(s) <= 4 and not hits_work:
+        return "标题过短无信息"
+    chars = re.sub(r"\s", "", s)
+    if len(EMOJI_RE.findall(chars)) >= 3 and core_len(chars) <= 8 and not hits_work:
+        return "标题以表情符号为主"
+    return ""
+
+
+# ---------- 跨游无关内容（非重点派用） ----------
+# 注意：本表全部条目都已通过"标签含 mygo"筛选，不能反过来用标题判定无关。
+# 因此只在【标题与依据都不含本作品词】且【命中明确的其它 IP / 游戏内容】时才剔除。
+RELATED_WORDS = [
+    "mygo", "my天", "mygy", "mujica", "ave", "bang dream", "邦邦", "迷子",
+    "少女乐队", "乐队番", "迷途之子", "it's mygo", "剧场版",
+    "高松灯", "千早爱音", "椎名立希", "要乐奈", "长崎爽世", "丰川祥子",
+    "若叶睦", "三角初华", "八幡海铃", "祐天寺", "爱音", "立希", "乐奈",
+    "祥子", "初华", "海铃", "爽世", "素世", "soyo", "猫猫", "睦头", "小睦",
+    "灯邦", "doloris", "mortis", "timoris", "amoris", "oblivionis", "颂乐人偶",
+    "小祥", "小睦", "小灯", "小爱", "小立希", "爱音喵", "哈基喵", "哈基米",
+    "小soyo", "soyo酱", "小猫猫", "喵森", "欧内的手", "偷摸零", "sox", "tgc",
+    "羊宫", "妃那", "立石", "青木阳菜", "美香", "鼓子", "小日向", "高尾奏音",
+    "渡濑结月", "jasmine", "翊陌",
+    "春日影", "迷星叫", "壱雫空", "影色舞", "碧天伴走", "端程航路", "星類",
+    "蠢蠢", "静暨", "八重溺", "刻", "uno", "emoji", "天地", "切望", "優越",
+    "GBC", "刺团", "gsgg", "crychic", "be祥", "八幡", "羽丘", "花咲川",
+    "R.E.T", "Ave", "My天", "so世", "my天", "my万", "soyo", "tomori",
+    "random", "MyGO", "a影", "a音", "a睦",
+]
+_RELATED_NORM = [norm(w) for w in RELATED_WORDS if norm(w)]
+
+# 明显的其它 IP / 无关游戏内容（这些账号是蹭标签的跨游UP）
+OFFSITE_WORDS = [
+    "我的世界", "minecraft", "mc生存", "mc中的", "gtnh", "生化", "远古遗迹",
+    "高炉", "红石", "整合包", "生存实况", "我的世界", "星铁", "崩坏",
+    "原神", "王者荣耀", "英雄联盟", "金铲铲", "第五人格", "蛋仔", "迷你世界",
+    "植物大战僵尸", "mc里", "在mc", "用mc", "用我的世界", "minecraft",
+]
+_OFFSITE_NORM = [norm(w) for w in OFFSITE_WORDS if norm(w)]
+
+
+def unrelated_reason(title, basis):
+    t = norm(title) + "|" + norm(basis)
+    for w in _RELATED_NORM:
+        if w in t:
+            return ""
+    for w in _OFFSITE_NORM:
+        if w in t:
+            return "跨游无关内容·" + w
+    return ""
+
+
+UP_KEEP = 15                # 非重点派里单个UP最多保留条数
+
+
+# ---------- 读写 ----------
+def read_pai(path):
+    rows = []
+    with open(path, "r", encoding="utf-8-sig", newline="") as f:
+        rd = csv.DictReader(f)
+        cols = rd.fieldnames or []
+        for r in rd:
+            rows.append(r)
+    return cols, rows
+
+
+def write_csv(path, cols, rows):
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
+def process_dir(src_dir):
+    dst_dir = src_dir + "-精简"
+    if not os.path.isdir(dst_dir):
+        os.makedirs(dst_dir)
+
+    files = sorted(f for f in os.listdir(src_dir)
+                   if f.startswith("派系-") and f.endswith(".csv"))
+    removed_all = []
+    report = []
+    tot_before = tot_after = 0
+
+    for fn in files:
+        pai = fn[len("派系-"):-len(".csv")]
+        cols, rows = read_pai(os.path.join(src_dir, fn))
+        is_key = any(k.replace("派", "") in pai or k == pai for k in KEY_PAI) or pai in KEY_PAI
+        cols = list(cols) + ["删除原因" if "删除原因" not in cols else "删除原因2"]
+        cols = list(dict.fromkeys(cols))
+
+        for r in rows:
+            r["_title"] = r.get("视频名字", "")
+            _up_raw = (r.get("作者名称", "") or "").strip()
+            # 作者名为空＝账号已注销，接口不返回名字；这类条目各自独立，
+            # 不能用空串归成同一个账号，否则会被 R1/R4 当成同一人批量删掉。
+            r["_up"] = _up_raw if _up_raw else "(已注销账号)" + r.get("bv号", "")
+            r["_t"] = r.get("发布时间", "")
+
+        # R1 重传去重（同作者+同实质标题，留最早）
+        r1_drop = []
+        groups = {}
+        for r in rows:
+            groups.setdefault((r["_up"], norm(r["_title"])), []).append(r)
+        keep_after_r1 = []
+        for k, g in groups.items():
+            if len(g) > 1:
+                g_sorted = sorted(g, key=lambda x: x["_t"])
+                keep_after_r1.append(g_sorted[0])
+                for x in g_sorted[1:]:
+                    x["_why"] = "R1重传去重·同作者同标题"
+                    r1_drop.append(x)
+            else:
+                keep_after_r1.append(g[0])
+
+        # R2 系列压缩（同作者+同主干+带集数标记，>=3条留首尾）
+        r2_drop = []
+        sg = {}
+        for r in keep_after_r1:
+            if not has_ep_mark(r["_title"]):
+                sg.setdefault(("单条", r["_title"], r["_up"]), []).append(r)
+                continue
+            stem = strip_marks(r["_title"])
+            if len(stem) < 4:
+                sg.setdefault(("单条", r["_title"], r["_up"]), []).append(r)
+                continue
+            sg.setdefault((r["_up"], stem), []).append(r)
+
+        keep_after_r2 = []
+        for k, g in sg.items():
+            if k[0] != "单条" and len(g) >= 3:
+                g_sorted = sorted(g, key=lambda x: x["_t"])
+                keep_after_r2.append(g_sorted[0])
+                keep_after_r2.append(g_sorted[-1])
+                for x in g_sorted[1:-1]:
+                    x["_why"] = "R2系列中间集·同系列留首尾"
+                    r2_drop.append(x)
+            else:
+                keep_after_r2.extend(g)
+
+        # R3 无实质内容 + 作品无关（非重点派）
+        r3_drop = []
+        keep_after_r3 = []
+        for r in keep_after_r2:
+            if is_key:
+                keep_after_r3.append(r)
+                continue
+            why = junk_reason(r["_title"])
+            if not why:
+                why = unrelated_reason(r["_title"], r.get("归类依据", ""))
+            if why:
+                r["_why"] = "R3" + why
+                r3_drop.append(r)
+            else:
+                keep_after_r3.append(r)
+
+        # R4 单账号灌水限量（非重点派，按时间留最早的 UP_KEEP 条）
+        r4_drop = []
+        final = []
+        if is_key:
+            final = keep_after_r3
+        else:
+            by_up = {}
+            for r in keep_after_r3:
+                by_up.setdefault(r["_up"], []).append(r)
+            for up, g in by_up.items():
+                g_sorted = sorted(g, key=lambda x: x["_t"])
+                if len(g_sorted) > UP_KEEP:
+                    final.extend(g_sorted[:UP_KEEP])
+                    for x in g_sorted[UP_KEEP:]:
+                        x["_why"] = "R4同账号过量·每账号留%d条" % UP_KEEP
+                        r4_drop.append(x)
+                else:
+                    final.extend(g_sorted)
+
+        out_cols = [c for c in cols if not c.startswith("删除原因")]
+        write_csv(os.path.join(dst_dir, fn), out_cols, sorted(final, key=lambda x: x["_t"]))
+
+        for x in r1_drop + r2_drop + r3_drop + r4_drop:
+            rr = {c: x.get(c, "") for c in out_cols}
+            rr["派系"] = pai
+            rr["删除原因"] = x.get("_why", "")
+            removed_all.append(rr)
+
+        tot_before += len(rows)
+        tot_after += len(final)
+        report.append((pai, "重点派" if is_key else "普通派", len(rows), len(final),
+                       len(r1_drop), len(r2_drop), len(r3_drop), len(r4_drop)))
+
+    # 回收清单
+    rc_cols = ["派系", "视频名字", "bv号", "发布时间", "作者名称", "归类依据", "删除原因"]
+    removed_rows_final = removed_all
+    write_csv(os.path.join(dst_dir, "回收-被删条目.csv"), rc_cols, removed_rows_final)
+
+    lines = ["派系瘦身报告  源目录：%s" % src_dir,
+             "规则：R1重传去重 R2系列留首尾 R3无实质或作品无关 R4同账号过量(每号留%d条)" % UP_KEEP,
+             "      重点派（%s）只做 R1+R2" % "、".join(KEY_PAI), ""]
+    lines.append("%-18s %-6s %8s %8s %6s %8s %6s %6s" %
+                 ("派系", "类型", "原条数", "保留", "重传", "系列中间", "无实质", "账号过量"))
+    for p in report:
+        lines.append("%-18s %-6s %8d %8d %6d %8d %6d %6d" % p)
+    lines.append("")
+    lines.append("合计：原 %d 条 → 保留 %d 条（删 %d 条，占 %.1f%%）" %
+                 (tot_before, tot_after, tot_before - tot_after,
+                  100.0 * (tot_before - tot_after) / max(1, tot_before)))
+    with open(os.path.join(dst_dir, "瘦身报告.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+    print("\n".join(lines))
+    return dst_dir, tot_before, tot_after
+
+
+def main():
+    args = sys.argv[1:]
+    src = args[0] if args else "派系分类-2024下半年"
+    if not os.path.isabs(src):
+        src = os.path.join(HERE, src)
+    process_dir(src)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+5.5 运行方式
+      py -3.15 filter_slim.py 派系分类-2026年7-11月
+    产出同级目录 派系分类-2026年7-11月-精简\ ，内含 16 个瘦身后的派系表、
+    回收-被删条目.csv（每条被删原文 + 派系 + 删除原因）、瘦身报告.txt。
+
+5.6 三个设计要点
+    a) 回收清单是安全网：任何被删的条目都能从里面找回来，且带删除原因。
+       用户质疑某条被删时，直接在回收清单按 bv号 搜即可解释。不要省掉这个文件。
+    b) write_csv 必须带 extrasaction="ignore"。
+       代码给每行加了 _title/_up/_t/_why 等内部字段，不带这个参数会抛
+       ValueError: dict contains fields not in fieldnames: '_t','_up','_title'。
+    c) 实测各规则占比：R4 账号过量占删除量大头（mujica 派动辄 4000~5600 条），
+       其次是 R3 短标题。重点派因为只做 R1+R2，删除率通常只有 1%~3%。
+       整体删除率落在 17.9%~23.6% 是正常区间；若某批超过 30%，先怀疑 R3 判据误伤，
+       按第 6.4 节抽样复核。
+
+
+================================================================================
+第 6 节 跑完必须做的核对（不可跳过）
+================================================================================
+"跑完了"不等于"数据对了"。抓取漏数据是不报错的，只能靠核对发现。
+以下每项都给出判定标准。
+
+6.1 抓取的完整性核对（一段独立代码，直接粘进 python 跑）
+    检查五件事：条数、越界条数、有没有整天完全没数据、日条数是否撞到 1000 上限、bv 是否重复。
+
+      py -3.15 -c "
+      import csv, datetime as dt, collections
+      lo=dt.date(2026,7,1); hi=dt.date(2026,11,28)     # ← 改成你的区间
+      R=list(csv.DictReader(open('mygo_20260701_20261128.csv',encoding='utf-8-sig')))
+      print('行数', len(R), '字段', list(R[0].keys()))
+      def D(x): return dt.datetime.strptime(x[:10],'%Y-%m-%d').date()
+      bad=[x for x in R if not (lo<=D(x['发布时间'])<=hi)]
+      print('越界', len(bad))
+      for x in bad[:10]: print('  ', x['发布时间'], x['bv号'], x['视频名字'][:40])
+      ds=sorted(set(D(x['发布时间']) for x in R))
+      exp=[]; d=lo
+      while d<=hi: exp.append(d); d+=dt.timedelta(days=1)
+      print('应覆盖天数', len(exp), '有数据天数', len(ds), '整天缺失', len(set(exp)-set(ds)))
+      c=collections.Counter(D(x['发布时间']) for x in R)
+      print('日最低', min(c.values()), '日最高', max(c.values()))
+      print('按月', dict(sorted(collections.Counter(x['发布时间'][:7] for x in R).items())))
+      print('去重后bv', len(set(x['bv号'] for x in R)))
+      "
+
+    判定标准（实测通过值）：
+      整天缺失          必须 = 0
+      日最高            必须 < 1000（若 =1000 说明那天可能撞上限漏抓）
+      日最低            高峰期约 200~300，早期低；某天突然 =0 即为缺失
+      去重后bv = 行数   必须相等（脚本靠 bv号 去重，不等说明有逻辑问题）
+      越界              0~5 条属正常（见 3.3），由分类脚本 LO/HI 剔除
+
+    本次实测记录（可作为你的对照基准）：
+      2026-01-02~06-30：53319 行，越界 5 条，180 天零缺失，日最低 5、日最高 639
+                        （日最低 5 出现在区间尾段，属真实低谷，非缺数据）
+      2026-07-01~11-28：50273 行，越界 0 条，151 天零缺失，日最低 200、日最高 680
+
+6.2 截断核对
+      grep -c "最小粒度" fetch_xxx.log        # 必须为 0
+      grep -n "放弃\|计数失败\|请求失败" fetch_xxx.log    # 应为空；有则该窗口缺数据
+
+6.3 数字闭合校验（三张表必须对得上）
+      分类脚本打印的「总条数」 = 16 个派系表行数之和
+      分类总条数 = 精简目录 16 个派系表行数之和 + 回收-被删条目.csv 行数
+    不等就说明有派系文件被漏写或有行丢失。历次实测都是精确闭合的，
+    例如 2026年7-11月批：50273 = 39625（保留）+ 10648（回收）。
+
+6.4 抽查删除是否误伤（每次必做，这是发现 bug 的唯一途径）
+      py -3.15 -c "
+      import csv, collections
+      rec=list(csv.DictReader(open('你的目录-精简/回收-被删条目.csv',encoding='utf-8-sig')))
+      print('回收条数', len(rec))
+      na=[x for x in rec if not (x.get('作者名称') or '').strip()]
+      print('作者为空却被删', len(na), '  (若上百条=空作者bug未修，见5.3)')
+      c=collections.Counter((x['派系'],x['删除原因']) for x in rec)
+      for (p,r),n in sorted(c.items(), key=lambda kv:-kv[1])[:10]: print('  %-16s %-24s %d'%(p,r,n))
+      "
+    然后必须人工看样例：把可疑类别（尤其 R3 跨游无关、R3 标题过短）各抽 10~20 条
+    打印标题过一遍。本次就是靠抽样发现了 5.2 的大规模误删和 5.3 的空作者 bug。
+    已知残留的少量误伤：角色昵称词表没覆盖到的，例如《终究落幕曲 ep1 向着睦子米》
+    （「睦子米」是角色昵称，不在词表内）被判跨游无关。量级 1~2 条，可接受。
+
+6.5 归类可信度统计（要写进交付说明，不能只报条数）
+      py -3.15 -c "
+      import csv
+      R=list(csv.DictReader(open('你的目录/派系-十三mujica.csv',encoding='utf-8-sig')))
+      only=[x for x in R if '标题' not in x['归类依据']]
+      print('mujica %d，仅凭标签 %d，%.0f%%'%(len(R),len(only),100*len(only)/len(R)))
+      "
+      并统计「其他 / 待定名派」占总数比例。
+
+
+================================================================================
+第 7 节 九批实测结果（真实数据，可作为口径参照）
+================================================================================
+全部为真实抓取与统计，非估算。原始合计 279196 条。
+「月均」= 原始条数 ÷ 区间天数 × 30，用来跨不同长度的区间比较趋势。
+
+区间                  原始    瘦身后   月均    mujica  其他/待定 二创   MAD   翻唱  分析  AI
+~2023-07-29及下半年    9662   未瘦身   ~1810    676    3228    206   1487   228   599   258
+2024上半年            14110   未瘦身   2352    1365    4987    605   1096   423   636   484
+2024下半年            26619   未瘦身   4437    4093    9979    773   1404   696   787  1031
+2025年1-4月           45270   36101   11318   27571    8513    521    868   392   705  1127
+2025年5-8月           43840   35739   10960   16726   13731    731   1092   757   780  1641
+2025年9-12月          36108   29658    9027   14702   11240    666    942   486   550  1278
+2026上半年            53314   40716    8886   20331   17212   1056   1355   755   822  1974
+2026年7-11月          50273   39625   10055   16414   17019   1563   1392  1025   748  2184
+
+趋势结论（写给接手方理解数据含义，避免重复推导）：
+  - 总量 2025 年 1-4 月见顶后回落，2026 下半年又回升（2026 年 8 月单月 12950 为全项目第二高）。
+  - mujica 派自 2025 年 1-4 月的 27571 一路缩到 16414，热潮持续退去。
+  - 与此同时二创 1056→1563、翻唱 755→1025、MAD 1355→1392 创历史新高。
+    → 结论：退潮的是 mujica 这一波题材热，不是整个二创创作盘子；
+      需要真动手的创作形态（写文、剪 MAD、唱）反而在涨。这个结论是靠数据得到的，
+      接手方若续跑到更新区间，应先验证是否仍成立。
+
+已知遗留事项（用户尚未指示）：
+  - 前三批（2023下半年~2024下半年，50391 条）未做瘦身，与后六批口径不一致。
+  - 2025年1-4月批有 159 条被空作者 bug 误删（见 5.3），重跑 filter_slim.py 即可恢复。
+
+
+================================================================================
+第 8 节 交付规范
+================================================================================
+8.1 交什么
+      只交「<分类目录>-精简」里的 18 个文件：16 个 派系-*.csv
+      + 回收-被删条目.csv + 瘦身报告.txt
+    不交：抓取总表、未瘦身的分类目录、*.done.txt、日志。这些是中间产物。
+
+8.2 每个派系表固定五列：视频名字, bv号, 发布时间, 作者名称, 归类依据
+    前四列是用户要的，第五列是为了让分类可复核——用户会用它抽查分类是否合理。
+
+8.3 说明里必须主动声明的局限（第 4.8、5.2、6.5 节的结论）
+      - 分类只看标题+标签，不看视频内容，属关键词判定，不是内容级准确。
+      - mujica 派后期 100% 仅凭标签命中，实质含义是「带 mujica 标签的视频」。
+      - 「其他 / 待定名派」占三成以上，其中含未被判据覆盖的有效内容。
+      - 瘦身后条数减少 X%，删掉的都能从回收清单按 bv号 找回。
+      - 批量抓取属自动化访问，违反 B 站用户协议，账号有风控风险。
+
+8.4 如果一次要交付很多文件，注意平台可能有单次交付数量上限，
+    必要时按派别分两批交付，并在说明里讲清哪几个文件在第一批、哪几个在第二批。
+
+
+================================================================================
+第 9 节 坑速查表（全部真实踩过）
+================================================================================
+现象                                          根因与处置
+---------------------------------------------------------------------------------------
+ModuleNotFoundError: No module named
+ 'bilibili_api'                               命令行调到的 python 没装库。用 py -3.x 指定
+                                              正确解释器（见 1.2）
+日志里同一窗口反复出现上百次，进程不退出        无限递归。见 3.7，窗口必须用 datetime、
+                                              判断 span<=MIN_WINDOW_SEC，不要退回
+                                              字符串日期 + span<=0 的旧写法
+强杀进程后 CSV 比 .done.txt 少条目             done 记录了「页已完成」但 CSV 只在窗口结束时
+                                              落盘。若中断，该窗口数据在 done 有、CSV 无。
+                                              处置：把该窗口从需求里排除，或删掉
+                                              CSV+done 重抓
+分类结果里比需求区间多出几条                    3.3 的 +1 天边界效应。分类时传 LO=/HI=
+Excel 打开中文乱码                             必须 utf-8-sig 编码
+ValueError: dict contains fields not in
+ fieldnames: '_t','_up','_title'              write_csv 缺 extrasaction="ignore"（见 5.6b）
+SyntaxWarning: "\-" invalid escape            PUNCT 字符串里的反斜杠要转义成 \\-
+R3 一次删掉几千条                              判据写反了。见 5.2，两道门（不含本作品词
+                                              AND 命中他游词表）必须同时满足
+空作者条目被大批量删                            见 5.3，用 bv号 拼唯一 key
+分类把二创误收进官方桶                          官方判据必须在十四派之后兜底（见 4.2）
+「扭曲」等宽泛词误吞大量视频                     收紧成 r"扭曲\s*mad|扭曲文学"（见 4.3）
+OUT 目录里原有文件被清空                        classify_pai.py 会先删该目录所有 *.csv
+                                              （见 4.7a），OUT 必须是专用空目录
+mujica 派分类依据一栏只有标签文本                设计使然，非 bug。见 4.8，须向用户声明
+
+
+================================================================================
+第 10 节 交给下一个 AI 的最短执行清单
+================================================================================
+  1. 跑 1.2 那行确认解释器；不行就 pip install bilibili-api-python
+  2. 存好 fetch_mygo.py / classify_pai.py / filter_slim.py
+  3. 问清用户两件事：① 要哪段日期 ② 区间跨度是否需要分段
+  4. 后台跑抓取，日志重定向到文件；不要反复轮询，等完成标记「完成。请求」
+  5. 跑第 6 节全部核对。整天缺失≠0、日最高=1000、最小粒度≠0 —— 任一命中就补抓
+  6. 分类（带 LO=/HI=）→ 瘦身
+  7. 跑 6.3 数字闭合 + 6.4 误删抽查 + 6.5 可信度统计
+  8. 交付 18 个文件，并照 8.3 写清局限
+  9. 若用户要求续跑到更晚日期：重复 4~8，并把新批次并入第 7 节趋势表重新验证结论
+================================================================================
+
+
+
