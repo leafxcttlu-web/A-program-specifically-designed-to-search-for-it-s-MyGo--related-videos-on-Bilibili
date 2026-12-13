@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyGO / Ave Mujica 归档程序 · 把散落在 B 站的企划内容整理成可复现档案</title>
+<meta name="description" content="面向 BanG Dream! MyGO!!!!! 与 Ave Mujica 的二创内容归档程序：按月窗口采集 B 站 / Pixiv / LOFTER，两级关联证据制剔除撞名噪声，自动归入 17 派系并导出 6 列定宽表格。">
+<style>
+/* SECTION: tokens */
+:root{
+  --bg:#0a0e14;--bg-soft:#111823;--bg-card:#151d2a;--bg-elev:#1b2534;
+  --line:#243044;--line-soft:#1c2636;
+  --ink:#e8eef7;--ink-2:#a9b8cc;--ink-3:#7288a1;
+  --acc:#4fd1b3;--acc-dim:#2f8f79;--acc-2:#c9a86a;--acc-3:#8b7fd4;--danger:#e07a7a;
+  --radius:14px;--radius-sm:9px;
+  --sans:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,"SF Mono",Menlo,monospace;
+  --maxw:1120px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+img,canvas{max-width:100%;display:block}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,h4{margin:0;line-height:1.25;font-weight:650;letter-spacing:-.01em}
+p{margin:0}
+code,kbd{font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+
+/* SECTION: layout helpers */
+.wrap{width:100%;max-width:var(--maxw);margin-inline:auto;padding-inline:clamp(18px,4vw,34px)}
+section{position:relative;padding-block:clamp(58px,9vw,104px)}
+.eyebrow{font-family:var(--mono);font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--acc);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.eyebrow::before{content:"";width:22px;height:1px;background:var(--acc-dim);flex:none}
+.h-sec{font-size:clamp(25px,3.6vw,38px);margin-bottom:16px}
+.lead{color:var(--ink-2);font-size:clamp(15px,1.6vw,17.5px);max-width:62ch}
+.lead b{color:var(--ink)}
+.lead code,.note code{font-family:var(--mono);color:var(--acc-2)}
+
+/* SECTION: reveal */
+.rv{opacity:0;transform:translateY(20px);transition:opacity .7s cubic-bezier(.22,.7,.3,1),transform .7s cubic-bezier(.22,.7,.3,1)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rv{opacity:1;transform:none;transition:none}}
+
+/* SECTION: nav */
+.nav{position:sticky;top:0;z-index:60;background:rgba(10,14,20,.82);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);border-bottom:1px solid var(--line-soft)}
+.nav-in{display:flex;align-items:center;gap:20px;height:62px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;flex:none}
+.brand-mark{width:26px;height:26px;border-radius:7px;flex:none;display:grid;place-items:center;background:linear-gradient(140deg,var(--acc),var(--acc-3));color:#06110d;font-family:var(--mono);font-size:12px;font-weight:800}
+.nav-links{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.nav-links a{padding:7px 12px;border-radius:8px;font-size:14px;color:var(--ink-2);transition:color .2s,background .2s}
+.nav-links a:hover,.nav-links a.on{color:var(--ink);background:var(--bg-elev)}
+.nav-cta{flex:none;padding:8px 15px;border-radius:9px;font-size:14px;font-weight:600;background:var(--acc);color:#06110d;transition:transform .18s,box-shadow .18s}
+.nav-cta:hover{transform:translateY(-1px);box-shadow:0 8px 22px -10px var(--acc)}
+@media (max-width:860px){.nav-links{display:none}}
+
+/* SECTION: hero */
+.hero{padding-top:clamp(52px,7vw,88px);padding-bottom:clamp(50px,7vw,84px);overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-40% -10% auto;height:120%;pointer-events:none;background:radial-gradient(50% 42% at 18% 8%,rgba(79,209,179,.16),transparent 70%),radial-gradient(46% 40% at 82% 2%,rgba(139,127,212,.15),transparent 72%)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.4;background-image:linear-gradient(var(--line-soft) 1px,transparent 1px),linear-gradient(90deg,var(--line-soft) 1px,transparent 1px);background-size:58px 58px;mask-image:radial-gradient(70% 60% at 50% 0%,#000 20%,transparent 75%);-webkit-mask-image:radial-gradient(70% 60% at 50% 0%,#000 20%,transparent 75%)}
+.hero .wrap{position:relative;z-index:1}
+.hero-grid{display:grid;gap:clamp(30px,4vw,52px);grid-template-columns:1fr}
+@media (min-width:940px){.hero-grid{grid-template-columns:1.06fr .94fr;align-items:center}}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-family:var(--mono);font-size:12px;border:1px solid var(--line);background:var(--bg-soft);color:var(--ink-2)}
+.badge i{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none;font-style:normal}
+h1.hero-t{font-size:clamp(31px,5.4vw,54px);letter-spacing:-.025em}
+h1.hero-t em{font-style:normal;background:linear-gradient(96deg,var(--acc),var(--acc-3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-p{margin-top:20px;color:var(--ink-2);font-size:clamp(15.5px,1.8vw,18px);max-width:56ch}
+.hero-p b{color:var(--ink);font-weight:600}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:13px 22px;border-radius:11px;font-size:15px;font-weight:600;border:1px solid transparent;cursor:pointer;transition:transform .18s,box-shadow .18s,background .2s,border-color .2s;min-height:46px;font-family:inherit}
+.btn-p{background:var(--acc);color:#06110d}
+.btn-p:hover{transform:translateY(-2px);box-shadow:0 14px 30px -14px var(--acc)}
+.btn-g{background:var(--bg-card);border-color:var(--line);color:var(--ink)}
+.btn-g:hover{border-color:var(--acc-dim);background:var(--bg-elev);transform:translateY(-2px)}
+.btn svg{width:17px;height:17px;flex:none}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:26px;font-size:13.5px;color:var(--ink-3)}
+.hero-meta b{color:var(--ink-2);font-weight:600}
+
+/* SECTION: terminal */
+.term{background:linear-gradient(170deg,#0d1420,#111b28);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:0 34px 70px -34px rgba(0,0,0,.85)}
+.term-bar{display:flex;align-items:center;gap:8px;padding:11px 15px;background:rgba(255,255,255,.03);border-bottom:1px solid var(--line-soft)}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.dot:nth-child(1){background:#e06c60}.dot:nth-child(2){background:#e0b45f}.dot:nth-child(3){background:#5fcf9e}
+.term-title{margin-left:6px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+.term-body{padding:18px clamp(14px,2.4vw,20px);font-family:var(--mono);font-size:13px;line-height:2;overflow-x:auto}
+.term-body code{display:block}
+.term-body .c{color:var(--acc);font-weight:600}
+.term-body .k{color:#7fb2e0}
+.term-body .s{color:#a9dfbf}
+.term-body .g{color:var(--ink-3)}
+.term-body .l{display:block;white-space:pre}
+
+/* SECTION: cards */
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,258px),1fr))}
+.card{background:var(--bg-card);border:1px solid var(--line-soft);border-radius:var(--radius);padding:24px;transition:transform .25s,border-color .25s,background .25s;display:flex;flex-direction:column;gap:11px;min-width:0}
+.card:hover{transform:translateY(-3px);border-color:var(--line);background:var(--bg-elev)}
+.card-ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none;background:rgba(79,209,179,.11);color:var(--acc);border:1px solid rgba(79,209,179,.2)}
+.card-ico svg{width:19px;height:19px}
+.card h3{font-size:17px}
+.card p{color:var(--ink-2);font-size:14.5px}
+.card p code{background:var(--bg-soft);border:1px solid var(--line-soft);border-radius:5px;padding:1.5px 6px;font-size:12.5px;color:var(--acc-2)}
+.card .tagline{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+
+/* SECTION: pain */
+.pain{display:grid;gap:14px;grid-template-columns:1fr}
+@media (min-width:860px){.pain{grid-template-columns:repeat(3,1fr)}}
+.pain-item{border:1px solid var(--line-soft);border-radius:var(--radius);padding:22px;background:linear-gradient(160deg,var(--bg-card),var(--bg-soft));min-width:0}
+.pain-item .lbl{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--danger)}
+.pain-item h3{font-size:16.5px;margin:9px 0 8px}
+.pain-item .pd{color:var(--ink-2);font-size:14.5px}
+.pain-item .fix{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line);font-size:14px;color:var(--ink-2)}
+.pain-item .fix b{color:var(--acc);font-weight:600}
+
+/* SECTION: steps */
+.steps{display:grid;gap:20px;grid-template-columns:1fr}
+@media (min-width:760px){.steps{grid-template-columns:repeat(3,1fr)}}
+.step{min-width:0}
+.step-no{font-family:var(--mono);font-size:12px;color:var(--acc);display:inline-flex;align-items:center;gap:8px;margin-bottom:10px}
+.step-no::after{content:"";width:34px;height:1px;background:var(--line)}
+.step h3{font-size:16.5px;margin-bottom:8px}
+.step p{color:var(--ink-2);font-size:14.5px;margin-bottom:12px}
+.step p code{font-size:13px;color:var(--acc-2)}
+
+/* SECTION: codebox */
+.codebox{position:relative;border:1px solid var(--line-soft);border-radius:var(--radius-sm);background:#0c1219;overflow:hidden}
+.codebox pre{margin:0;padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.85;color:var(--ink-2)}
+.codebox pre .p{color:var(--acc-dim);user-select:none}
+.copy{position:absolute;top:8px;right:8px;padding:5px 10px;border-radius:7px;cursor:pointer;font-family:var(--mono);font-size:11.5px;border:1px solid var(--line);background:var(--bg-elev);color:var(--ink-3);transition:color .2s,border-color .2s,background .2s;min-height:30px}
+.copy:hover{color:var(--ink);border-color:var(--acc-dim)}
+.copy.ok{color:#06110d;background:var(--acc);border-color:var(--acc)}
+
+/* SECTION: evidence */
+.pipe{display:grid;gap:12px;grid-template-columns:1fr;margin-top:26px}
+@media (min-width:900px){.pipe{grid-template-columns:repeat(5,1fr)}}
+.node{border:1px solid var(--line-soft);border-radius:var(--radius);padding:18px;background:var(--bg-card);min-width:0}
+.node .lv{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3)}
+.node .nm{font-size:19px;font-weight:700;margin:6px 0 8px}
+.node .ds{font-size:13.5px;color:var(--ink-2)}
+.node .eg{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--ink-3);font-family:var(--mono);line-height:1.6;overflow-wrap:anywhere}
+.node.s{border-color:rgba(79,209,179,.35);background:linear-gradient(165deg,rgba(79,209,179,.09),var(--bg-card))}
+.node.s .nm{color:var(--acc)}
+.node.m{border-color:rgba(201,168,106,.3)}
+.node.m .nm{color:var(--acc-2)}
+.node.w .nm,.node.x .nm{color:var(--ink-3)}
+.verdict{margin-top:22px;display:grid;gap:12px;grid-template-columns:1fr}
+@media (min-width:700px){.verdict{grid-template-columns:1fr 1fr}}
+.vbox{border-radius:var(--radius);padding:18px 20px;font-size:14.5px}
+.v-in{background:rgba(79,209,179,.08);border:1px solid rgba(79,209,179,.26)}
+.v-out{background:rgba(224,122,122,.07);border:1px solid rgba(224,122,122,.24);color:var(--ink-2)}
+.vbox b{display:block;font-size:13px;font-family:var(--mono);letter-spacing:.06em;margin-bottom:6px;text-transform:uppercase}
+.v-in b{color:var(--acc)}.v-out b{color:var(--danger)}
+
+/* SECTION: factions */
+.filters{display:flex;flex-wrap:wrap;gap:9px;margin:22px 0 20px}
+.fbtn{padding:8px 15px;border-radius:999px;cursor:pointer;font-size:13.5px;font-family:inherit;border:1px solid var(--line);background:var(--bg-soft);color:var(--ink-2);transition:all .2s;min-height:38px}
+.fbtn:hover{border-color:var(--acc-dim);color:var(--ink)}
+.fbtn.on{background:var(--acc);border-color:var(--acc);color:#06110d;font-weight:600}
+.fbtn .cnt{font-family:var(--mono);font-size:11.5px;opacity:.72;margin-left:5px}
+.fac-grid{display:grid;gap:11px;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr))}
+.fac{border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:15px 16px;background:var(--bg-card);min-width:0;transition:transform .2s,border-color .2s}
+.fac:hover{transform:translateX(3px);border-color:var(--acc-dim)}
+.fac.hide{display:none}
+.fac-top{display:flex;align-items:baseline;gap:9px;margin-bottom:7px;flex-wrap:wrap}
+.fac-id{font-family:var(--mono);font-size:12px;color:var(--ink-3);flex:none}
+.fac-name{font-size:15.5px;font-weight:650}
+.fac-g{font-size:11px;font-family:var(--mono);padding:2px 7px;border-radius:5px;margin-left:auto}
+.g-art{background:rgba(139,127,212,.14);color:#b3a8e8}
+.g-off{background:rgba(79,209,179,.12);color:var(--acc)}
+.g-fun{background:rgba(201,168,106,.13);color:var(--acc-2)}
+.g-gme{background:rgba(127,178,224,.13);color:#7fb2e0}
+.g-oth{background:rgba(120,136,158,.14);color:var(--ink-3)}
+.fac p{font-size:13.5px;color:var(--ink-2);line-height:1.6}
+.fac.key{border-color:rgba(139,127,212,.32)}
+
+/* SECTION: stats */
+.stats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr))}
+.stat{border:1px solid var(--line-soft);border-radius:var(--radius);padding:22px 20px;background:var(--bg-card);text-align:left;min-width:0}
+.stat .num{font-size:clamp(30px,4.4vw,42px);font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat .num.a{color:var(--acc)}.stat .num.b{color:var(--acc-2)}.stat .num.c{color:var(--ink)}
+.stat .cap{margin-top:8px;font-size:13.5px;color:var(--ink-2)}
+.stat .sub{margin-top:3px;font-size:12px;color:var(--ink-3);font-family:var(--mono)}
+.note{margin-top:22px;padding:17px 20px;border-radius:var(--radius-sm);background:var(--bg-soft);border:1px solid var(--line-soft);font-size:14.5px;color:var(--ink-2)}
+.note b{color:var(--ink)}
+.note code{background:var(--bg-card);border:1px solid var(--line-soft);border-radius:5px;padding:1.5px 6px;font-size:13px}
+
+/* SECTION: table */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--bg-card);margin-top:26px}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:14px}
+th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top}
+th{background:var(--bg-elev);font-size:12.5px;font-family:var(--mono);letter-spacing:.04em;color:var(--ink-2);font-weight:600;white-space:nowrap;position:sticky;top:0}
+th .w{color:var(--ink-3);font-size:11px;margin-left:5px}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(79,209,179,.045)}
+td.mono{font-family:var(--mono);font-size:12.5px;color:var(--ink-2);white-space:nowrap}
+td.dim{color:var(--ink-3);font-size:13.5px}
+.pill{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-family:var(--mono);white-space:nowrap;background:rgba(224,122,122,.12);color:var(--danger)}
+
+/* SECTION: faq */
+.faq{display:grid;gap:10px;margin-top:26px}
+details{border:1px solid var(--line-soft);border-radius:var(--radius-sm);background:var(--bg-card);overflow:hidden;transition:border-color .25s,background .25s}
+details[open]{border-color:var(--acc-dim);background:var(--bg-elev)}
+summary{padding:17px 20px;cursor:pointer;font-weight:600;font-size:15.5px;list-style:none;display:flex;align-items:center;gap:14px;min-height:52px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-family:var(--mono);font-size:19px;color:var(--acc);margin-left:auto;flex:none;transition:transform .25s;line-height:1}
+details[open] summary::after{transform:rotate(45deg)}
+summary:hover{color:var(--acc)}
+.q-a{padding:0 20px 19px 20px;color:var(--ink-2);font-size:14.5px}
+.q-a code{background:var(--bg-soft);border:1px solid var(--line-soft);border-radius:5px;padding:1.5px 6px;font-size:12.5px;color:var(--acc-2);overflow-wrap:anywhere}
+
+/* SECTION: docs */
+.docs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr))}
+.doc{display:flex;flex-direction:column;gap:7px;padding:20px;border-radius:var(--radius);border:1px solid var(--line-soft);background:var(--bg-card);transition:all .25s;min-width:0}
+.doc:hover{border-color:var(--acc-dim);transform:translateY(-3px)}
+.doc .f{font-family:var(--mono);font-size:12.5px;color:var(--acc)}
+.doc h3{font-size:15.5px}
+.doc p{font-size:13.5px;color:var(--ink-2)}
+
+/* SECTION: final cta */
+.final{border:1px solid var(--line);border-radius:calc(var(--radius) + 6px);padding:clamp(28px,5vw,48px);background:radial-gradient(60% 100% at 0% 0%,rgba(79,209,179,.12),transparent 65%),radial-gradient(50% 100% at 100% 100%,rgba(139,127,212,.12),transparent 65%),var(--bg-card)}
+.final h2{font-size:clamp(23px,3.4vw,33px);margin-bottom:12px}
+.final p{color:var(--ink-2);max-width:60ch}
+.repo-line{margin-top:22px;padding:14px 16px;border-radius:var(--radius-sm);background:#0c1219;border:1px solid var(--line-soft);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.repo-line code{flex:1 1 260px;min-width:0;font-size:12.5px;color:var(--ink-3);overflow-wrap:anywhere;line-height:1.6}
+.repo-line .copy{position:static}
+
+/* SECTION: footer */
+footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(--bg-soft)}
+.foot{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;font-size:13.5px;color:var(--ink-3)}
+.foot .sep{margin-left:auto}
+.foot a{color:var(--ink-2)}
+.foot a:hover{color:var(--acc)}
+</style>
+</head>
+<body>
+
+<!-- SECTION: nav -->
+<nav class="nav">
+  <div class="wrap nav-in">
+    <a href="#top" class="brand"><span class="brand-mark">M</span><span>MyGO 归档程序</span></a>
+    <div class="nav-links">
+      <a href="#why">解决什么</a>
+      <a href="#start">上手</a>
+      <a href="#evidence">证据制</a>
+      <a href="#factions">17 派系</a>
+      <a href="#output">输出</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <a class="nav-cta" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili">查看仓库</a>
+  </div>
+</nav>
+
+<!-- SECTION: hero -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="rv in">
+        <div class="badges">
+          <span class="badge"><i></i>Python 3.11+</span>
+          <span class="badge">版本 2.1-R</span>
+          <span class="badge">26 项离线测试</span>
+          <span class="badge">MIT 许可</span>
+        </div>
+        <h1 class="hero-t">把散落在 B 站的企划内容，<br>整理成<em>可复现的档案</em></h1>
+        <p class="hero-p">面向 <b>MyGO!!!!!</b> 与 <b>Ave Mujica</b> 的二创内容归档工具。按月窗口采集 B 站 / Pixiv / LOFTER，用两级关联证据制剔掉关键词撞名噪声，自动归入 17 个派系并导出定宽表格。规则全在 JSON 里，改分类不用碰代码。</p>
+        <div class="hero-actions">
+          <a class="btn btn-p" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2 0 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.4-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 5.7 18.3 6 18.3 6c.7 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z"/></svg>
+            在 GitHub 打开
+          </a>
+          <a class="btn btn-g" href="#start">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>
+            30 秒跑起来
+          </a>
+        </div>
+        <div class="hero-meta">
+          <span><b>37</b> 个搜索词条</span>
+          <span><b>17</b> 派系分类体系</span>
+          <span>时区 <b>Asia/Shanghai</b></span>
+          <span>凭据只走环境变量</span>
+        </div>
+      </div>
+
+      <div class="term rv in">
+        <div class="term-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="term-title">bash — 采集 2022 全年</span>
+        </div>
+        <div class="term-body"><code><span class="l"><span class="c">$</span> pip install -r requirements.txt -r requirements-bilibili.txt</span><span class="l"><span class="c">$</span> python main.py <span class="k">--start</span> <span class="s">2022-01-01</span> <span class="k">--end</span> <span class="s">2022-12-31</span></span><span class="l"><span class="g">[12:04:31] bilibili 关键词=BanG_Dream 窗口=2022-06 → 2022-07  page 1..14</span></span><span class="l"><span class="g">[12:06:02] 断点已保存 cache/bilibili/…514c78e1.json（中断可续）</span></span><span class="l"><span class="c">✓</span> 去重 1839 条 · 有关联 322 条 · 输出 output/2022/（17 派系表 + 年度总结）</span></code></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- SECTION: why -->
+<section id="why">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">为什么需要它</p>
+      <h2 class="h-sec">手工翻搜索页，三天就撑不住了</h2>
+      <p class="lead">企划内容分散在视频、同人文、演奏翻唱、音游谱面、AI 翻唱等多种形态里。想按派系列一张干净的表，难点从来不是「搜到」，而是「搜到的九成是撞名噪声」，以及「三个月后这套结论还能不能重跑一遍」。</p>
+    </div>
+    <div class="pain" style="margin-top:34px">
+      <div class="pain-item rv">
+        <span class="lbl">P0 · 已修复</span>
+        <h3>整批记录落到「其他」</h3>
+        <p class="pd">早期版本只认平台原始英文字段。导入你自己整理的中文表头时，标题、作者、时间全部读空，分类静默失效。</p>
+        <div class="fix">现在由 <b>ALIASES</b> 维护中英文列名双向映射，人工整理的表可直接回灌重算。</div>
+      </div>
+      <div class="pain-item rv">
+        <span class="lbl">P0 · 已修复</span>
+        <h3>导出回灌丢掉手工成果</h3>
+        <p class="pd">旧版导出表不含年份与人工列，重新导入后你在表里手改的分类和年份被机器结果覆盖清空。</p>
+        <div class="fix">导出携带全 23 字段，且 <b>manual_category</b> 优先级高于机器判定，永不覆盖。</div>
+      </div>
+      <div class="pain-item rv">
+        <span class="lbl">P0 · 已修复</span>
+        <h3>几十个请求就被风控拦死</h3>
+        <p class="pd">手搓接口直连搜索，没有节流也没有退避，跑到第 30 个请求开始整片返回 -412。</p>
+        <div class="fix"><b>3–6 秒</b>随机间隔 + <b>[5,15,45] 秒</b>指数退避，连续命中则弃窗记录，下轮自动续采。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: start -->
+<section id="start" style="background:var(--bg-soft);border-block:1px solid var(--line-soft)">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">快速上手</p>
+      <h2 class="h-sec">三条命令，从装好到出表</h2>
+      <p class="lead">不需要数据库、不需要服务端。装完就能跑，中断了重跑会自动接上。</p>
+    </div>
+    <div class="steps" style="margin-top:34px">
+      <div class="step rv">
+        <span class="step-no">STEP 01</span>
+        <h3>安装依赖</h3>
+        <p>核心只需三个包；采集 B 站再加一个。只跑测试的话装核心依赖即可。</p>
+        <div class="codebox"><pre><span class="p">$</span> python -m venv .venv
+<span class="p">$</span> pip install -r requirements.txt \
+    -r requirements-bilibili.txt</pre><button class="copy" type="button" data-copy="python -m venv .venv &amp;&amp; pip install -r requirements.txt -r requirements-bilibili.txt">复制</button></div>
+      </div>
+      <div class="step rv">
+        <span class="step-no">STEP 02</span>
+        <h3>跑一个年份</h3>
+        <p>按「关键词 × 月」切任务窗口，每个窗口采完写一个检查点，断线重跑不重复。</p>
+        <div class="codebox"><pre><span class="p">$</span> python main.py --start 2022-01-01 \
+    --end 2022-12-31</pre><button class="copy" type="button" data-copy="python main.py --start 2022-01-01 --end 2022-12-31">复制</button></div>
+      </div>
+      <div class="step rv">
+        <span class="step-no">STEP 03</span>
+        <h3>改规则后重算</h3>
+        <p>编辑 <code>taxonomy.json</code> 调分类，用已有全量数据重跑判定，无需重新采集。</p>
+        <div class="codebox"><pre><span class="p">$</span> python main.py --platforms "" \
+    --import-file output/all_records.json \
+    --reprocess</pre><button class="copy" type="button" data-copy='python main.py --platforms "" --import-file output/all_records.json --reprocess'>复制</button></div>
+      </div>
+    </div>
+    <div class="note rv">
+      <b>Pixiv / LOFTER 说明</b> —— Pixiv 需要你自己的 refresh token，程序只读环境变量 <code>PIXIV_REFRESH_TOKEN</code>，配置文件和代码里不含任何 token 或 cookie；LOFTER 走平台自行导出文件导入，默认关闭。
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: evidence -->
+<section id="evidence">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">核心机制</p>
+      <h2 class="h-sec">关键词必然撞名，所以把「相关性」做成可解释的分级</h2>
+      <p class="lead"><code>relation_evidence()</code> 只读标题、简介、正文、标签四处内容——<b>搜索词本身不算证据</b>。这样「用 mygo 搜到的街舞视频」不会因为命中了词就混进交付表。</p>
+    </div>
+    <div class="pipe">
+      <div class="node s rv"><span class="lv">L1</span><div class="nm">强</div><div class="ds">企划唯一指向词：作品名、乐队名、角色全名。</div><div class="eg">【一問一答】立希編</div></div>
+      <div class="node m rv"><span class="lv">L2</span><div class="nm">中</div><div class="ds">CP 简称 / 罗马音 / 单字角色名，需与其他线索共现。</div><div class="eg">愛素向｜如果那天没有放手</div></div>
+      <div class="node x rv"><span class="lv">GENERIC</span><div class="nm">无关</div><div class="ds">只命中泛用词白名单，自动剔出交付表。</div><div class="eg">My Heart Will Go On 翻唱</div></div>
+      <div class="node w rv"><span class="lv">NONE</span><div class="nm">弱</div><div class="ds">仅由搜索词带入，企划内找不到任何证据。</div><div class="eg">Sumimi 助眠频道</div></div>
+      <div class="node w rv"><span class="lv">CLUELESS</span><div class="nm">存疑</div><div class="ds">既无来源线索也无任何命中，留给人工判断。</div><div class="eg">（空标题 / 空标签）</div></div>
+    </div>
+    <div class="verdict">
+      <div class="vbox v-in rv"><b>进入派系表与总数据库</b>相关性 = 强 / 中。这 322 条才是可以拿去统计和引用的部分。</div>
+      <div class="vbox v-out rv"><b>只留在 all_records.json</b>弱 / 无关 / 存疑。不删，随时可回溯；剔除条数在年度总结里明示，不做暗箱过滤。</div>
+    </div>
+    <div class="note rv">
+      <b>一个中文字符的坑</b> —— Python <code>re</code> 里 <code>\w</code> 包含中日韩字符，所以 <code>\bmygo\b</code> 对 <code>mygo第一话</code> 反而<b>不匹配</b>，对 <code>my goal</code> 又可能误判。这里一律改用显式环视 <code>(?&lt;![a-z0-9])mygo(?![a-z0-9])</code>：只排斥相邻英文数字，允许紧邻中文。
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: factions -->
+<section id="factions" style="background:var(--bg-soft);border-block:1px solid var(--line-soft)">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">分类体系</p>
+      <h2 class="h-sec">17 个派系，可按大类筛选</h2>
+      <p class="lead">规则全部写在 <code>taxonomy.json</code> 里。命中词按长度加权计分，排除词整条否决，得分最高的为主分类、次高的写进「候选派系」列供人工复核。</p>
+    </div>
+    <div class="filters rv" id="filters" role="group" aria-label="按大类筛选派系">
+      <button class="fbtn on" type="button" data-group="all">全部派系<span class="cnt">17</span></button>
+      <button class="fbtn" type="button" data-group="art">二创文学艺术<span class="cnt">6</span></button>
+      <button class="fbtn" type="button" data-group="off">官方衍生<span class="cnt">3</span></button>
+      <button class="fbtn" type="button" data-group="fun">娱乐<span class="cnt">4</span></button>
+      <button class="fbtn" type="button" data-group="gme">游戏<span class="cnt">3</span></button>
+      <button class="fbtn" type="button" data-group="oth">其他<span class="cnt">1</span></button>
+    </div>
+    <div class="fac-grid" id="facGrid">
+      <div class="fac key rv" data-group="art"><div class="fac-top"><span class="fac-id">01</span><span class="fac-name">MAD派</span><span class="fac-g g-art">二创文学艺术</span></div><p>用歌曲与原作品画面剪辑，抒发或误导，表达对角色的情感共鸣。</p></div>
+      <div class="fac key rv" data-group="art"><div class="fac-top"><span class="fac-id">02</span><span class="fac-name">填词派</span><span class="fac-g g-art">二创文学艺术</span></div><p>依靠填词或创作歌曲，更好地抒发、强调并分析角色情感。</p></div>
+      <div class="fac key rv" data-group="art"><div class="fac-top"><span class="fac-id">03</span><span class="fac-name">二创派</span><span class="fac-g g-art">二创文学艺术</span></div><p>集大成者：视觉小说、连接文本的视频，也包括纯文本作品。</p></div>
+      <div class="fac key rv" data-group="art"><div class="fac-top"><span class="fac-id">04</span><span class="fac-name">分析派</span><span class="fac-g g-art">二创文学艺术</span></div><p>基于原作、官方衍生、线下采访做剧情 / 人物 / 心理分析。</p></div>
+      <div class="fac key rv" data-group="art"><div class="fac-top"><span class="fac-id">05</span><span class="fac-name">剧场派</span><span class="fac-g g-art">二创文学艺术</span></div><p>原作片段 + 文本 + AI 配音的独立叙事演出，与二创派有本质区别。</p></div>
+      <div class="fac key rv" data-group="art"><div class="fac-top"><span class="fac-id">06</span><span class="fac-name">手书派</span><span class="fac-g g-art">二创文学艺术</span></div><p>以绘画、动作、建模重点突出对某角色的喜爱或宣传。</p></div>
+      <div class="fac rv" data-group="off"><div class="fac-top"><span class="fac-id">07</span><span class="fac-name">中之人派</span><span class="fac-g g-off">官方衍生</span></div><p>声优线上 / 线下活动的切片、剪辑与考据。</p></div>
+      <div class="fac rv" data-group="off"><div class="fac-top"><span class="fac-id">08</span><span class="fac-name">线下派</span><span class="fac-g g-off">官方衍生</span></div><p>官方线下演唱会、演出的切片与剪辑。</p></div>
+      <div class="fac rv" data-group="off"><div class="fac-top"><span class="fac-id">09</span><span class="fac-name">演奏派</span><span class="fac-g g-off">官方衍生</span></div><p>爱好者基于官方音乐的演奏、扒谱与改编。</p></div>
+      <div class="fac rv" data-group="fun"><div class="fac-top"><span class="fac-id">10</span><span class="fac-name">meme派</span><span class="fac-g g-fun">娱乐</span></div><p>梗图、表情包、鬼畜、抽象剪辑。</p></div>
+      <div class="fac rv" data-group="fun"><div class="fac-top"><span class="fac-id">11</span><span class="fac-name">扣后感派</span><span class="fac-g g-fun">娱乐</span></div><p>文案 + 角色配音，含搞笑、感人、猎奇、迷惑文本。</p></div>
+      <div class="fac rv" data-group="fun"><div class="fac-top"><span class="fac-id">12</span><span class="fac-name">AI翻唱派</span><span class="fac-g g-fun">娱乐</span></div><p>仅用 AI 配音翻唱其他歌曲，不改歌词，与填词派本质不同。</p></div>
+      <div class="fac rv" data-group="fun"><div class="fac-top"><span class="fac-id">13</span><span class="fac-name">COS派</span><span class="fac-g g-fun">娱乐</span></div><p>角色扮演、返图、棚拍。</p></div>
+      <div class="fac rv" data-group="gme"><div class="fac-top"><span class="fac-id">14</span><span class="fac-name">音游派</span><span class="fac-g g-gme">游戏</span></div><p>BanG Dream / Phigros / Arcaea / OurNotes / maimai 谱面与打歌。</p></div>
+      <div class="fac rv" data-group="gme"><div class="fac-top"><span class="fac-id">15</span><span class="fac-name">其他游戏派</span><span class="fac-g g-gme">游戏</span></div><p>以企划为题材的其他游戏实况、Mod、配音、联动。</p></div>
+      <div class="fac rv" data-group="gme"><div class="fac-top"><span class="fac-id">16</span><span class="fac-name">咕嘎派</span><span class="fac-g g-gme">游戏</span></div><p>用 AI 或 GMod 创作的无厘头小视频。</p></div>
+      <div class="fac rv" data-group="oth"><div class="fac-top"><span class="fac-id">17</span><span class="fac-name">其他</span><span class="fac-g g-oth">兜底</span></div><p>未命中前 16 类，进入待人工复核队列。</p></div>
+    </div>
+    <div class="note rv">
+      两道额外闸门写死在代码里，属于误判收敛的历史补丁：<b>14 音游派</b>必须同时出现音游 / 谱面 / 打歌等词才算命中；<b>16 咕嘎派</b>必须出现「咕嘎」，普通 GMod 实况归 15 其他游戏派。完整关键词见 <a href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/TAXONOMY.md" style="color:var(--acc);border-bottom:1px solid var(--acc-dim)">docs/TAXONOMY.md</a>。
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: stats -->
+<section id="stats">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">实测数据</p>
+      <h2 class="h-sec">2022 全年跑一次是什么量级</h2>
+      <p class="lead">37 个关键词 × 12 个月窗口 = 444 个采集任务。这不是估算，是实际跑完并写进状态表的数字。</p>
+    </div>
+    <div class="stats" style="margin-top:32px">
+      <div class="stat rv"><div class="num a" data-count="444">0</div><div class="cap">月窗口任务全部完成</div><div class="sub">failed = 0</div></div>
+      <div class="stat rv"><div class="num c" data-count="1839">0</div><div class="cap">三级去重后总条数</div><div class="sub">平台+ID / +链接 / 标题+作者+时间</div></div>
+      <div class="stat rv"><div class="num a" data-count="322">0</div><div class="cap">判定有关联（强+中）</div><div class="sub">进入 17 派系表</div></div>
+      <div class="stat rv"><div class="num b" data-count="1020">0</div><div class="cap">弱关联</div><div class="sub">仅由搜索词带入</div></div>
+      <div class="stat rv"><div class="num c" data-count="497">0</div><div class="cap">无关（撞名）</div><div class="sub">自动剔出交付表</div></div>
+    </div>
+    <div class="note rv">
+      撞名噪声占多数（1020 + 497 &gt; 322）是<b>预期现象，不是采集缺陷</b>。<code>mygo</code> 与 <code>My Heart Will Go On</code>、<code>my goal</code>、<code>Go My Way</code> 高度撞名——证据制存在的意义正是把它们挡在交付表外，而不是让你误以为企划只有 322 条内容。
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: output -->
+<section id="output" style="background:var(--bg-soft);border-block:1px solid var(--line-soft)">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">输出形态</p>
+      <h2 class="h-sec">6 列定宽，打开就是能用的表</h2>
+      <p class="lead">列宽写成常量 <code>EXPORT_WIDTHS = [46,14,18,16,28,44]</code>，总宽约 166 字符，A4 横向可打印。首行加粗冻结、已开自动筛选。下表以仓库内 <code>examples/import_sample.csv</code> 的实际判定结果为例，属演示数据。</p>
+    </div>
+    <div class="tbl-wrap rv">
+      <table>
+        <thead>
+          <tr>
+            <th>标题<span class="w">46</span></th>
+            <th>BV号/作品ID<span class="w">14</span></th>
+            <th>精确时间<span class="w">18</span></th>
+            <th>作者<span class="w">16</span></th>
+            <th>标签（派系+CP范围）<span class="w">28</span></th>
+            <th>大体内容<span class="w">44</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>【BanG Dream MyGO】第一話 出発点</td><td class="mono">BV1xx411c7XX</td><td class="mono">2022-06-29T18:00:00+08:00</td><td>某搬运账号</td><td>二创派 | MyGO | 角色:千早愛音</td><td>高松燈与千早愛音相遇，首次排练。</td></tr>
+          <tr><td>【一問一答】立希編</td><td class="mono">BV1yy411c7YY</td><td class="mono">2023-04-10T20:30:00+08:00</td><td>官方频道切片</td><td>中之人派 | MyGO | 角色:椎名立希</td><td>访谈问答切片，谈鼓点与乐队关系。</td></tr>
+          <tr><td>愛素向｜如果那天没有放手</td><td class="mono">PX123456789</td><td class="mono">—（进未知年份表）</td><td>同人写手乙</td><td>二创派 | MyGO | CP:爱素</td><td>连载短篇，标题与简介均含企划角色名。</td></tr>
+          <tr><td>【谱面实测】MyGO 曲目自制谱</td><td class="mono">BV1bb411c7BB</td><td class="mono">2025-03-08T21:00:00+08:00</td><td>音游玩家丙</td><td>音游派 | MyGO</td><td>把企划曲目做成自制谱的实测录像。</td></tr>
+          <tr><td class="dim">少儿街舞作品 Ansy Millianex</td><td class="mono dim">BV1zz411c7ZZ</td><td class="mono dim">2023-11-02T12:00:00+08:00</td><td class="dim">舞蹈工作室号</td><td class="dim">其他 | 未识别</td><td class="dim"><span class="pill">L2 · 不入表</span> Ansy 与 CP 简称撞名。</td></tr>
+          <tr><td class="dim">My Heart Will Go On 现场翻唱</td><td class="mono dim">BV1aa411c7AA</td><td class="mono dim">2024-01-15T19:00:00+08:00</td><td class="dim">歌手频道</td><td class="dim">其他 | 未识别</td><td class="dim"><span class="pill">泛用词 · 判无关</span> 与企划无关。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid" style="margin-top:26px">
+      <div class="card rv">
+        <div class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM3 9h18M9 9v12"/></svg></div>
+        <h3>每年一个目录</h3>
+        <p>17 个派系表 + 六派合集 + 本年度全部相关 + 年度总结。空表也会生成，方便确认「该类当年确实为 0」而不是漏跑。</p>
+        <span class="tagline">output/2022/*.xlsx</span>
+      </div>
+      <div class="card rv">
+        <div class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/><circle cx="12" cy="12" r="9"/></svg></div>
+        <h3>全量 JSON 是权威</h3>
+        <p>xlsx 只是按口径过滤后的视图。23 个溯源字段（分类依据、候选派系、原始标签、软重复组等）全留在 JSON 里，随时重导。</p>
+        <span class="tagline">output/all_records.json</span>
+      </div>
+      <div class="card rv">
+        <div class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg></div>
+        <h3>年度总结七板块</h3>
+        <p>总量与关联过滤、关联强度分布、17 派分布、重点六派、月度发布节奏、CP 热度 Top15、采集口径说明。</p>
+        <span class="tagline">output/2022/年度总结.xlsx</span>
+      </div>
+      <div class="card rv">
+        <div class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg></div>
+        <h3>断点与状态表</h3>
+        <p><code>logs/window_status.csv</code> 逐任务记 complete / truncated / failed / cached；<code>logs/failed.csv</code> 是下轮续采的输入。</p>
+        <span class="tagline">cache/ logs/（已 gitignore）</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: faq -->
+<section id="faq">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">常见问答</p>
+      <h2 class="h-sec">跑之前大概会撞上的几件事</h2>
+    </div>
+    <div class="faq">
+      <details class="rv"><summary>跑完发现派系表是空的？</summary><div class="q-a">先看 <code>年度总结.xlsx</code> 的关联强度分布。若大量落在「弱 / 无关」，说明命中内容多为关键词撞名，属正常结果。要放宽收录口径，把 <code>archive_core.py</code> 里的 <code>RELATED=('强','中')</code> 改成含「弱」。</div></details>
+      <details class="rv"><summary>报 ModuleNotFoundError: No module named 'bilibili_api'？</summary><div class="q-a">机器上有多个 Python，<code>python</code> 指向了没装库的那个。Windows 用启动器确认：<code>py -3.13 -c "import bilibili_api; print(bilibili_api.__file__)"</code>，后续命令统一用同一个解释器。</div></details>
+      <details class="rv"><summary>中途断了要重头跑吗？</summary><div class="q-a">不用。<code>cache/bilibili/</code> 已写入的检查点会自动跳过，未完成的窗口从失败页继续。检查点用「先写 tmp 再原子替换」的方式落盘，不会留下半截文件。</div></details>
+      <details class="rv"><summary>换了分类规则，老数据能重算吗？</summary><div class="q-a">能，且不用重新采集：<code>python main.py --platforms "" --import-file output/all_records.json --reprocess</code>。注意 <code>manual_category</code> 有值时仍然优先，你手工修正过的分类不会被覆盖。</div></details>
+      <details class="rv"><summary>想加一个新派系，要改代码吗？</summary><div class="q-a">不用。编辑 <code>taxonomy.json</code> 增加一项（id 顺延，填 keywords / exclude_keywords / priority）即可。改完建议跑一遍 <code>--reprocess</code> 看分布变化。</div></details>
+      <details class="rv"><summary>历史表格导入后「大体内容」变成了标签串？</summary><div class="q-a">简介缺失时的回填行为，不是数据错乱。原始简介一旦补上，重算即恢复；两种来源在 <code>分类依据</code> 列都有记录。</div></details>
+      <details class="rv"><summary>为什么 2024 年之后的数据更准？</summary><div class="q-a">按「标签含 mygo」通道抓来的历史表带平台真实标签，覆盖率接近 100%，分类依据远强于纯关键词通道；2022–2023 主要靠标题与简介推断。</div></details>
+      <details class="rv"><summary>能拿去批量采集吗？</summary><div class="q-a">不建议，也不在支持范围内。默认限速、风控退避、不绕过任何访问控制，产出定位是「可复现的个人研究初筛档案」。另外 <code>bilibili-api-python</code> 是非官方封装（GPL-3.0-or-later，仓库已于 2026-07-06 归档），再分发前请自行核对许可兼容性。</div></details>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: docs -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="rv">
+      <p class="eyebrow">仓库文档</p>
+      <h2 class="h-sec">四篇文档 + 贡献指南</h2>
+    </div>
+    <div class="docs" style="margin-top:26px">
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/ARCHITECTURE.md"><span class="f">ARCHITECTURE.md</span><h3>模块职责与数据流</h3><p>为什么采集层和核心层必须解耦，各函数负责什么，以及关键取舍。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/TAXONOMY.md"><span class="f">TAXONOMY.md</span><h3>17 派系完整规则</h3><p>每派的关键词、排除词、优先级数值，以及打分与并列处理。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/OUTPUT-FORMAT.md"><span class="f">OUTPUT-FORMAT.md</span><h3>输出与字段字典</h3><p>文件清单、23 个溯源字段含义、年度总结七个板块逐项说明。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/CHANGELOG.md"><span class="f">CHANGELOG.md</span><h3>版本演进记录</h3><p>2.0 三个 P0 问题 → 2.1 修复与 N1–N8 → 2.1-R 证据制与定宽输出。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/CONTRIBUTING.md"><span class="f">CONTRIBUTING.md</span><h3>参与贡献</h3><p>提误判样本比提新功能更有用。附代码约定与安全边界。</p></a>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: final cta -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="final rv">
+      <h2>拿去用，也欢迎提误判样本</h2>
+      <p>分类规则很难一次调对，真正值钱的是「这条为什么归错了」的具体样本。CONTRIBUTING 里写了最省事的反馈格式——三行就够。</p>
+      <div class="repo-line">
+        <code>git clone https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili.git</code>
+        <button class="copy" type="button" data-copy="git clone https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili.git">复制</button>
+      </div>
+      <div class="hero-actions" style="margin-top:20px">
+        <a class="btn btn-p" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili">仓库主页</a>
+        <a class="btn btn-g" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/releases">下载 Release</a>
+        <a class="btn btn-g" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/actions">CI 状态</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION: footer -->
+<footer>
+  <div class="wrap foot">
+    <span>MIT © 2026 Leafyezi</span>
+    <span>·</span>
+    <span>归档结果仅用于个人研究与整理，请保留原作者与原始链接</span>
+    <span class="sep"><a href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/LICENSE">许可证</a></span>
+    <span><a href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/issues">提 issue</a></span>
+  </div>
+</footer>
+
+<script>
+/* SECTION: reveal on scroll */
+(function(){
+  var items = document.querySelectorAll('.rv');
+  if (!('IntersectionObserver' in window)) {
+    items.forEach(function(el){ el.classList.add('in'); });
+    return;
+  }
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  items.forEach(function(el){ io.observe(el); });
+})();
+
+/* SECTION: faction filter */
+(function(){
+  var bar = document.getElementById('filters');
+  if (!bar) return;
+  var cards = Array.prototype.slice.call(document.querySelectorAll('#facGrid .fac'));
+  bar.addEventListener('click', function(ev){
+    var btn = ev.target.closest('.fbtn');
+    if (!btn) return;
+    var g = btn.getAttribute('data-group');
+    bar.querySelectorAll('.fbtn').forEach(function(b){ b.classList.toggle('on', b === btn); });
+    cards.forEach(function(c){ c.classList.toggle('hide', g !== 'all' && c.getAttribute('data-group') !== g); });
+  });
+})();
+
+/* SECTION: copy buttons */
+(function(){
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var text = btn.getAttribute('data-copy') || '';
+      var old = btn.textContent;
+      var done = function(){
+        btn.textContent = '已复制';
+        btn.classList.add('ok');
+        setTimeout(function(){ btn.textContent = old; btn.classList.remove('ok'); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function(){ fallback(text, done); });
+      } else { fallback(text, done); }
+    });
+  });
+  function fallback(text, done){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly','');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+})();
+
+/* SECTION: stat counters */
+(function(){
+  var nums = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
+  if (!nums.length) return;
+  var fmt = function(n){ return n.toLocaleString('en-US'); };
+  var run = function(el){
+    var target = parseInt(el.getAttribute('data-count'), 10) || 0;
+    if (!('requestAnimationFrame' in window)) { el.textContent = fmt(target); return; }
+    var t0 = null, dur = 1100;
+    var tick = function(ts){
+      if (t0 === null) t0 = ts;
+      var p = Math.min((ts - t0) / dur, 1);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(Math.round(target * eased));
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  if (!('IntersectionObserver' in window)) { nums.forEach(run); return; }
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (e.isIntersecting) { run(e.target); io.unobserve(e.target); }
+    });
+  }, { threshold: 0.4 });
+  nums.forEach(function(el){ io.observe(el); });
+})();
+
+/* SECTION: nav active state */
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.nav-links a'));
+  var map = {};
+  links.forEach(function(a){
+    var id = a.getAttribute('href');
+    if (id && id.charAt(0) === '#') {
+      var sec = document.querySelector(id);
+      if (sec) map[id.slice(1)] = a;
+    }
+  });
+  if (!('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      var a = map[e.target.id];
+      if (a && e.isIntersecting) {
+        links.forEach(function(l){ l.classList.toggle('on', l === a); });
+      }
+    });
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  Object.keys(map).forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) io.observe(el);
+  });
+})();
+</script>
+</body>
+</html>

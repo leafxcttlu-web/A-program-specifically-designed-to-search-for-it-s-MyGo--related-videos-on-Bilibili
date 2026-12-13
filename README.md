@@ -377,6 +377,7 @@ CI 在 Python 3.11 / 3.12 / 3.13 上自动执行，见 `.github/workflows/ci.yml
 
 | 文档 | 内容 |
 | --- | --- |
+| [项目主页](https://leafxcttlu-web.github.io/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/) | 单文件介绍页（源码 `docs/index.html`，开 Pages 后可在线访问） |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块职责、数据流、关键实现决策 |
 | [docs/TAXONOMY.md](docs/TAXONOMY.md) | 17 派系完整关键词表、打分与优先级规则 |
 | [docs/OUTPUT-FORMAT.md](docs/OUTPUT-FORMAT.md) | 输出文件清单、23 个字段字典、年度总结板块说明 |
