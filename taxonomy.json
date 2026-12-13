@@ -1,0 +1,307 @@
+[
+ {
+  "id": 1,
+  "name": "MAD派",
+  "priority": 70,
+  "keywords": [
+   "mad",
+   "amv",
+   "混剪",
+   "剪辑向",
+   "角色混剪",
+   "剧情混剪"
+  ],
+  "exclude_keywords": [
+   "手书",
+   "逐帧绘制"
+  ]
+ },
+ {
+  "id": 2,
+  "name": "填词派",
+  "priority": 80,
+  "keywords": [
+   "填词",
+   "改词",
+   "原创歌词",
+   "角色填词",
+   "歌词改编"
+  ],
+  "exclude_keywords": [
+   "ai翻唱",
+   "原词翻唱"
+  ]
+ },
+ {
+  "id": 3,
+  "name": "二创派",
+  "priority": 100,
+  "keywords": [
+   "同人文",
+   "小说",
+   "视觉小说",
+   "webgal",
+   "galgame",
+   "橙光",
+   "renpy",
+   "文字游戏",
+   "互动小说",
+   "原创剧情",
+   "文学",
+   "if线",
+   "连载",
+   "短篇",
+   "中篇",
+   "完本",
+   "全篇",
+   "txt",
+   "第一章",
+   "第1章",
+   "第1话",
+   "第一话"
+  ],
+  "exclude_keywords": [
+   "评书",
+   "相声",
+   "解说",
+   "盘点",
+   "reaction",
+   "读后感",
+   "原作剧情复述"
+  ]
+ },
+ {
+  "id": 4,
+  "name": "分析派",
+  "priority": 75,
+  "keywords": [
+   "分析",
+   "考据",
+   "解读",
+   "人物分析",
+   "心理分析",
+   "剧情分析",
+   "访谈考据",
+   "设定考据"
+  ],
+  "exclude_keywords": [
+   "纯reaction"
+  ]
+ },
+ {
+  "id": 5,
+  "name": "剧场派",
+  "priority": 85,
+  "keywords": [
+   "小剧场",
+   "剧场",
+   "短剧",
+   "ai配音",
+   "重新配音",
+   "情景剧",
+   "语音包对话",
+   "角色对话剧"
+  ],
+  "exclude_keywords": [
+   "演唱会"
+  ]
+ },
+ {
+  "id": 6,
+  "name": "手书派",
+  "priority": 65,
+  "keywords": [
+   "手书",
+   "手写动画",
+   "逐帧",
+   "静态漫画",
+   "插画集",
+   "自绘漫画"
+  ],
+  "exclude_keywords": [
+   "mad",
+   "amv",
+   "官方pv"
+  ]
+ },
+ {
+  "id": 7,
+  "name": "中之人派",
+  "priority": 80,
+  "keywords": [
+   "声优",
+   "中之人",
+   "生放送",
+   "直播切片",
+   "访谈",
+   "电台",
+   "广播",
+   "展望",
+   "自我介绍"
+  ],
+  "exclude_keywords": [
+   "演唱会现场"
+  ]
+ },
+ {
+  "id": 8,
+  "name": "线下派",
+  "priority": 60,
+  "keywords": [
+   "演唱会",
+   "巡演",
+   "live现场",
+   "live回放",
+   "演出现场",
+   "线下活动",
+   "现场录像"
+  ],
+  "exclude_keywords": [
+   "展望",
+   "访谈",
+   "自我介绍",
+   "直播访谈"
+  ]
+ },
+ {
+  "id": 9,
+  "name": "演奏派",
+  "priority": 75,
+  "keywords": [
+   "演奏",
+   "翻弹",
+   "扒谱",
+   "吉他演奏",
+   "钢琴演奏",
+   "贝斯演奏",
+   "鼓演奏",
+   "cover演奏",
+   "合奏",
+   "乐器改编"
+  ],
+  "exclude_keywords": [
+   "ai翻唱"
+  ]
+ },
+ {
+  "id": 10,
+  "name": "meme派",
+  "priority": 55,
+  "keywords": [
+   "meme",
+   "梗图",
+   "表情包",
+   "鬼畜",
+   "抽象剪辑",
+   "无厘头整活"
+  ],
+  "exclude_keywords": [
+   "咕嘎"
+  ]
+ },
+ {
+  "id": 11,
+  "name": "扣后感派",
+  "priority": 70,
+  "keywords": [
+   "扣后感",
+   "文案配音",
+   "配音文案",
+   "悲伤文学",
+   "猎奇文案",
+   "迷惑文案"
+  ],
+  "exclude_keywords": [
+   "ai翻唱"
+  ]
+ },
+ {
+  "id": 12,
+  "name": "AI翻唱派",
+  "priority": 90,
+  "keywords": [
+   "ai翻唱",
+   "ai cover",
+   "sovits",
+   "rvc",
+   "diffsinger",
+   "ai歌声",
+   "ai演唱"
+  ],
+  "exclude_keywords": [
+   "填词",
+   "改词"
+  ]
+ },
+ {
+  "id": 13,
+  "name": "COS派",
+  "priority": 75,
+  "keywords": [
+   "cos",
+   "cosplay",
+   "角色扮演",
+   "返图",
+   "棚拍cos"
+  ],
+  "exclude_keywords": []
+ },
+ {
+  "id": 14,
+  "name": "音游派",
+  "priority": 85,
+  "keywords": [
+   "音游",
+   "phigros",
+   "arcaea",
+   "ournotes",
+   "maimai",
+   "谱面",
+   "打歌",
+   "自制谱",
+   "音击",
+   "bangdream音游"
+  ],
+  "exclude_keywords": [
+   "企划介绍",
+   "企划科普",
+   "声优访谈"
+  ]
+ },
+ {
+  "id": 15,
+  "name": "其他游戏派",
+  "priority": 40,
+  "keywords": [
+   "游戏实况",
+   "minecraft",
+   "我的世界",
+   "游戏mod",
+   "游戏配音",
+   "游戏联动",
+   "gmod"
+  ],
+  "exclude_keywords": [
+   "咕嘎"
+  ]
+ },
+ {
+  "id": 16,
+  "name": "咕嘎派",
+  "priority": 95,
+  "keywords": [
+   "咕嘎",
+   "gmod咕嘎",
+   "gmod无厘头",
+   "咕嘎视频"
+  ],
+  "exclude_keywords": []
+ },
+ {
+  "id": 17,
+  "name": "其他",
+  "priority": 0,
+  "keywords": [],
+  "exclude_keywords": []
+ }
+]

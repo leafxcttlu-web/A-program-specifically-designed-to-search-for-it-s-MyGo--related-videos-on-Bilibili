@@ -1,0 +1,2 @@
+-r requirements.txt
+pixivpy3>=3.7.5

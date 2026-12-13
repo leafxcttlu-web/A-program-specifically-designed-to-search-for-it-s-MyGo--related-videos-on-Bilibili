@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 运行产物：抓取数据与输出表格一律不入库
+output/
+output*/
+cache/
+logs/
+imports/
+*.xlsx
+*.xlsm
+
+# 论文/统计副产物（开发过程用，非仓库内容）
+paper_stats/
+figs/
+
+# 本地配置与凭据
+config.local.json
+.env
+*.log
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

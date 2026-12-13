@@ -1,0 +1,2 @@
+-r requirements.txt
+bilibili-api-python>=17.0.0,<18
