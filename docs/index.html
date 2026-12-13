@@ -5,6 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyGO / Ave Mujica 归档程序 · 把散落在 B 站的企划内容整理成可复现档案</title>
 <meta name="description" content="面向 BanG Dream! MyGO!!!!! 与 Ave Mujica 的二创内容归档程序：按月窗口采集 B 站 / Pixiv / LOFTER，两级关联证据制剔除撞名噪声，自动归入 17 派系并导出 6 列定宽表格。">
+<meta name="author" content="Leafyezi">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MyGO &amp; Ave Mujica Archive">
+<meta property="og:title" content="MyGO!!!!! / Ave Mujica 归档程序">
+<meta property="og:description" content="B 站按月窗口采集 · 中文表头归一化 · 三级去重 · 两级关联证据制 · 17 派系分类 · 六列定宽 xlsx 年度归档。">
+<meta property="og:url" content="https://leafxcttlu-web.github.io/MyGO-AveMujica-Archive/">
+<meta property="og:image" content="https://leafxcttlu-web.github.io/MyGO-AveMujica-Archive/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="MyGO!!!!! / Ave Mujica 归档程序 · 采集 · 归一化 · 去重 · 派系分类 · 年度归档">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="MyGO!!!!! / Ave Mujica 归档程序">
+<meta name="twitter:description" content="把散落在 B 站的企划二创内容，整理成可复现、可追溯证据的年度归档表。">
+<meta name="twitter:image" content="https://leafxcttlu-web.github.io/MyGO-AveMujica-Archive/assets/og-image.png">
+<meta name="theme-color" content="#0a0e14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0e14'/%3E%3Ctext x='16' y='23' font-family='Segoe UI,sans-serif' font-size='17' font-weight='700' text-anchor='middle' fill='%234fd1b3'%3EM%3C/text%3E%3Ccircle cx='25' cy='8' r='3' fill='%23f4c542'/%3E%3C/svg%3E">
 <style>
 /* SECTION: tokens */
 :root{
@@ -247,7 +264,7 @@ footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(-
       <a href="#output">输出</a>
       <a href="#faq">FAQ</a>
     </div>
-    <a class="nav-cta" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili">查看仓库</a>
+    <a class="nav-cta" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive">查看仓库</a>
   </div>
 </nav>
 
@@ -265,7 +282,7 @@ footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(-
         <h1 class="hero-t">把散落在 B 站的企划内容，<br>整理成<em>可复现的档案</em></h1>
         <p class="hero-p">面向 <b>MyGO!!!!!</b> 与 <b>Ave Mujica</b> 的二创内容归档工具。按月窗口采集 B 站 / Pixiv / LOFTER，用两级关联证据制剔掉关键词撞名噪声，自动归入 17 个派系并导出定宽表格。规则全在 JSON 里，改分类不用碰代码。</p>
         <div class="hero-actions">
-          <a class="btn btn-p" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili">
+          <a class="btn btn-p" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2 0 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.4-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 5.7 18.3 6 18.3 6c.7 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z"/></svg>
             在 GitHub 打开
           </a>
@@ -424,7 +441,7 @@ footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(-
       <div class="fac rv" data-group="oth"><div class="fac-top"><span class="fac-id">17</span><span class="fac-name">其他</span><span class="fac-g g-oth">兜底</span></div><p>未命中前 16 类，进入待人工复核队列。</p></div>
     </div>
     <div class="note rv">
-      两道额外闸门写死在代码里，属于误判收敛的历史补丁：<b>14 音游派</b>必须同时出现音游 / 谱面 / 打歌等词才算命中；<b>16 咕嘎派</b>必须出现「咕嘎」，普通 GMod 实况归 15 其他游戏派。完整关键词见 <a href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/TAXONOMY.md" style="color:var(--acc);border-bottom:1px solid var(--acc-dim)">docs/TAXONOMY.md</a>。
+      两道额外闸门写死在代码里，属于误判收敛的历史补丁：<b>14 音游派</b>必须同时出现音游 / 谱面 / 打歌等词才算命中；<b>16 咕嘎派</b>必须出现「咕嘎」，普通 GMod 实况归 15 其他游戏派。完整关键词见 <a href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/docs/TAXONOMY.md" style="color:var(--acc);border-bottom:1px solid var(--acc-dim)">docs/TAXONOMY.md</a>。
     </div>
   </div>
 </section>
@@ -537,11 +554,11 @@ footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(-
       <h2 class="h-sec">四篇文档 + 贡献指南</h2>
     </div>
     <div class="docs" style="margin-top:26px">
-      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/ARCHITECTURE.md"><span class="f">ARCHITECTURE.md</span><h3>模块职责与数据流</h3><p>为什么采集层和核心层必须解耦，各函数负责什么，以及关键取舍。</p></a>
-      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/TAXONOMY.md"><span class="f">TAXONOMY.md</span><h3>17 派系完整规则</h3><p>每派的关键词、排除词、优先级数值，以及打分与并列处理。</p></a>
-      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/OUTPUT-FORMAT.md"><span class="f">OUTPUT-FORMAT.md</span><h3>输出与字段字典</h3><p>文件清单、23 个溯源字段含义、年度总结七个板块逐项说明。</p></a>
-      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/docs/CHANGELOG.md"><span class="f">CHANGELOG.md</span><h3>版本演进记录</h3><p>2.0 三个 P0 问题 → 2.1 修复与 N1–N8 → 2.1-R 证据制与定宽输出。</p></a>
-      <a class="doc rv" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/CONTRIBUTING.md"><span class="f">CONTRIBUTING.md</span><h3>参与贡献</h3><p>提误判样本比提新功能更有用。附代码约定与安全边界。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/docs/ARCHITECTURE.md"><span class="f">ARCHITECTURE.md</span><h3>模块职责与数据流</h3><p>为什么采集层和核心层必须解耦，各函数负责什么，以及关键取舍。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/docs/TAXONOMY.md"><span class="f">TAXONOMY.md</span><h3>17 派系完整规则</h3><p>每派的关键词、排除词、优先级数值，以及打分与并列处理。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/docs/OUTPUT-FORMAT.md"><span class="f">OUTPUT-FORMAT.md</span><h3>输出与字段字典</h3><p>文件清单、23 个溯源字段含义、年度总结七个板块逐项说明。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/docs/CHANGELOG.md"><span class="f">CHANGELOG.md</span><h3>版本演进记录</h3><p>2.0 三个 P0 问题 → 2.1 修复与 N1–N8 → 2.1-R 证据制与定宽输出。</p></a>
+      <a class="doc rv" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/CONTRIBUTING.md"><span class="f">CONTRIBUTING.md</span><h3>参与贡献</h3><p>提误判样本比提新功能更有用。附代码约定与安全边界。</p></a>
     </div>
   </div>
 </section>
@@ -553,13 +570,13 @@ footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(-
       <h2>拿去用，也欢迎提误判样本</h2>
       <p>分类规则很难一次调对，真正值钱的是「这条为什么归错了」的具体样本。CONTRIBUTING 里写了最省事的反馈格式——三行就够。</p>
       <div class="repo-line">
-        <code>git clone https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili.git</code>
-        <button class="copy" type="button" data-copy="git clone https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili.git">复制</button>
+        <code>git clone https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive.git</code>
+        <button class="copy" type="button" data-copy="git clone https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive.git">复制</button>
       </div>
       <div class="hero-actions" style="margin-top:20px">
-        <a class="btn btn-p" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili">仓库主页</a>
-        <a class="btn btn-g" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/releases">下载 Release</a>
-        <a class="btn btn-g" href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/actions">CI 状态</a>
+        <a class="btn btn-p" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive">仓库主页</a>
+        <a class="btn btn-g" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/releases">下载 Release</a>
+        <a class="btn btn-g" href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/actions">CI 状态</a>
       </div>
     </div>
   </div>
@@ -571,8 +588,8 @@ footer{border-top:1px solid var(--line-soft);padding-block:34px;background:var(-
     <span>MIT © 2026 Leafyezi</span>
     <span>·</span>
     <span>归档结果仅用于个人研究与整理，请保留原作者与原始链接</span>
-    <span class="sep"><a href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/blob/main/LICENSE">许可证</a></span>
-    <span><a href="https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/issues">提 issue</a></span>
+    <span class="sep"><a href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/LICENSE">许可证</a></span>
+    <span><a href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/issues">提 issue</a></span>
   </div>
 </footer>
 

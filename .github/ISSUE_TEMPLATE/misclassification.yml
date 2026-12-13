@@ -1,0 +1,93 @@
+name: "分类误判样本"
+description: "报告某条内容被分错派系或相关性判定有误（本项目最有价值的反馈）"
+labels: ["taxonomy", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目的分类规则完全由 `taxonomy.json` 驱动，**真实误判样本**是改进规则的唯一可靠依据。
+        请尽量给出可复现的原始信息，不需要贴完整数据文件。
+
+  - type: input
+    id: sample
+    attributes:
+      label: "作品标识"
+      description: "BV 号 / Pixiv 作品 ID / 原始链接，任选其一即可"
+      placeholder: "BV1xxxxxxxx"
+    validations:
+      required: true
+
+  - type: input
+    id: title
+    attributes:
+      label: "标题"
+      description: "抓取到的标题原文"
+      placeholder: "【MyGO】xxxx"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: problem
+    attributes:
+      label: "问题类型"
+      description: "这条记录错在哪一步"
+      options:
+        - "派系判错（分到了错误的类别）"
+        - "相关性判错（无关内容被收录，或相关内容被剔除）"
+        - "去重异常（同一作品重复出现，或不同作品被合并）"
+        - "字段解析异常（时间 / 作者 / 标签读错或读空）"
+        - "其他"
+    validations:
+      required: true
+
+  - type: input
+    id: expected
+    attributes:
+      label: "期望结果"
+      description: "你认为应该判为哪个派系、哪个相关性等级"
+      placeholder: "派系：咕嘎派；相关性：中"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: "判定依据"
+      description: "为什么这样判？命中了哪些关键词，或为什么不该命中"
+      placeholder: |
+        标题含「丰川祥子」，属角色名直接命中，应为强相关；
+        但当前被判为「无关」，怀疑是排除词「祥子林」误伤。
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "程序输出的分类依据字段"
+      description: "把该记录的「分类依据」「候选派系」「原始标签」贴过来，便于定位规则"
+      render: shell
+    validations:
+      required: false
+
+  - type: dropdown
+    id: version
+    attributes:
+      label: "版本"
+      options:
+        - "v2.1-R"
+        - "main 最新提交"
+        - "更早版本"
+        - "不确定"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "隐私确认"
+      description: "提交前请检查"
+      options:
+        - label: "我没有粘贴自己的登录凭据、Cookie 或 refresh token"
+          required: true
+        - label: "我没有粘贴包含他人隐私信息的大批量原始数据"
+          required: true

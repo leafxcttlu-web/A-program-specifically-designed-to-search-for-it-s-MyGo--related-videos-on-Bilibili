@@ -1,0 +1,56 @@
+name: "功能 / 规则建议"
+description: "希望新增能力，或调整派系与相关性规则"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目的定位是「可复现的采集与整理流程」，不接受绕过平台风控、批量再分发类需求。
+        派系规则调整请说明它解决的真实场景，而不是「我觉得应该」。
+
+  - type: textarea
+    id: need
+    attributes:
+      label: "想解决什么问题"
+      description: "当前流程在哪一步让你不顺"
+      placeholder: "我想把 2021 年的 Crychic 时期内容单独成表……"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "建议做法"
+      description: "你希望程序怎么改，越具体越好"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: "涉及范围"
+      options:
+        - "taxonomy.json 派系规则"
+        - "相关性证据制判定"
+        - "导出格式 / 字段"
+        - "采集与断点续跑"
+        - "文档与示例"
+        - "其他"
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternative
+    attributes:
+      label: "临时替代方案"
+      description: "在不改代码的前提下，你现在怎么绕过这个问题"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: willing
+    attributes:
+      label: "贡献意愿"
+      options:
+        - label: "我愿意提交 PR 实现它（请先读 CONTRIBUTING.md）"
+          required: false

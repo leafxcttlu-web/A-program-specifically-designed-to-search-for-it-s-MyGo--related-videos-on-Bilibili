@@ -1,0 +1,75 @@
+name: "程序缺陷"
+description: "报错、导出异常、断点续跑失效等运行问题"
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先确认已按 [README 快速上手](https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive#30-秒上手) 安装依赖，
+        并检查 [常见问答](https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive#常见问答) 是否已有解答。
+
+  - type: textarea
+    id: what
+    attributes:
+      label: "问题描述"
+      description: "发生了什么，与预期有何不同"
+      placeholder: "执行 python main.py --year 2024 后在第 3 个窗口报错退出……"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: "复现步骤"
+      description: "请给出最小可复现的命令序列"
+      value: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+
+  - type: textarea
+    id: trace
+    attributes:
+      label: "完整报错或日志"
+      description: "贴 `logs/` 下的相关输出；请自行删除任何凭据内容"
+      render: shell
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: "发生环节"
+      options:
+        - "采集（B 站 / Pixiv 请求）"
+        - "导入与归一化"
+        - "去重与合并"
+        - "派系分类与相关性判定"
+        - "xlsx / CSV 导出"
+        - "安装与依赖"
+        - "其他 / 不确定"
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: "运行环境"
+      description: "操作系统 + Python 版本（`python -V`）"
+      placeholder: "Windows 10 / Python 3.13.1"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "提交前确认"
+      options:
+        - label: "已确认 `python` 指向装了依赖的那个解释器"
+          required: true
+        - label: "日志中不含 Cookie、token 等凭据"
+          required: true
+        - label: "已搜索现有 issue，未重复提交"
+          required: true

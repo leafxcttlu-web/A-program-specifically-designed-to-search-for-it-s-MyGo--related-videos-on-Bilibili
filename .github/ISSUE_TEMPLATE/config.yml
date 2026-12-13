@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 文档先行
+    url: https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive#常见问答
+    about: 派系表为空、模块报错、断点续跑、重算规则等常见问题已有解答，请先查阅。
+  - name: 分类规则全表
+    url: https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/docs/TAXONOMY.md
+    about: 提派系问题前，建议先看当前规则与已知边界，避免重复反馈。
+  - name: 安全漏洞上报
+    url: https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/blob/main/SECURITY.md
+    about: 涉及凭据泄露、注入等安全问题请按 SECURITY.md 私下上报，不要公开提 issue。

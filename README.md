@@ -1,11 +1,33 @@
-# MyGO & Ave Mujica Archive
+<p align="center">
+  <img src="docs/assets/og-image.png" alt="MyGO!!!!! / Ave Mujica 归档程序" width="100%" />
+</p>
+
+<h1 align="center">MyGO &amp; Ave Mujica Archive</h1>
+
+<p align="center">
+  <b>MyGO!!!!! / Ave Mujica 二创内容归档程序</b><br />
+  采集 · 归一化 · 去重 · 派系分类 · 年度归档
+</p>
+
+<p align="center">
+  <a href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/actions/workflows/ci.yml"><img src="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python" /></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-26%20passing-brightgreen.svg" alt="Tests" /></a>
+  <a href="https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/releases/tag/v2.1-R"><img src="https://img.shields.io/badge/release-v2.1--R-0fc0af" alt="Release v2.1-R" /></a>
+  <a href="https://leafxcttlu-web.github.io/MyGO-AveMujica-Archive/"><img src="https://img.shields.io/badge/homepage-%E5%9C%A8%E7%BA%BF%E9%A2%84%E8%A7%88-ff72b6" alt="Homepage" /></a>
+</p>
+
+<p align="center">
+  <a href="#它解决什么问题">它解决什么</a> ·
+  <a href="#30-秒上手">30 秒上手</a> ·
+  <a href="#相关性证据制本项目的核心">证据制</a> ·
+  <a href="#17-派系分类体系">17 派系</a> ·
+  <a href="#文档">文档</a> ·
+  <a href="#关于作者">作者</a>
+</p>
 
 > 面向 BanG Dream!「MyGO!!!!! / Ave Mujica」企划的**二创内容采集 · 归一化 · 去重 · 派系分类 · 年度归档**一体化程序。
-
-[![CI](https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/actions/workflows/ci.yml/badge.svg)](https://github.com/leafxcttlu-web/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
-[![Tests](https://img.shields.io/badge/tests-26%20passing-brightgreen.svg)](tests)
 
 A one-stop pipeline that searches, normalizes, deduplicates, classifies and archives
 fan-created works for the *MyGO!!!!! / Ave Mujica* project across Bilibili, Pixiv and
@@ -29,6 +51,8 @@ LOFTER exports, then outputs per-year Excel workbooks split into 17 fan-work cat
 - [使用边界与合规声明](#使用边界与合规声明)
 - [常见问答](#常见问答)
 - [文档](#文档)
+- [关于作者](#关于作者)
+- [致谢](#致谢)
 - [许可证](#许可证)
 
 ---
@@ -297,9 +321,17 @@ python -m unittest discover -s tests -t .
 │   ├── TAXONOMY.md            # 分类规则全表
 │   ├── OUTPUT-FORMAT.md       # 输出文件与字段字典
 │   └── CHANGELOG.md           # 2.0 → 2.1 版本演进
-├── .github/workflows/ci.yml   # 3.11 / 3.12 / 3.13 自动跑测试
+├── .github/
+│   ├── workflows/ci.yml       # 3.11 / 3.12 / 3.13 自动跑测试
+│   └── ISSUE_TEMPLATE/        # 缺陷 / 误判样本 / 功能建议模板
+├── docs/
+│   ├── index.html             # 项目主页（GitHub Pages 源）
+│   └── assets/og-image.png    # 分享卡片与 README 横幅
+├── SECURITY.md                # 安全问题上报方式
+├── CODE_OF_CONDUCT.md         # 社区行为准则
 ├── CONTRIBUTING.md            # 贡献方式（改规则、加测试、安全边界）
 ├── .gitignore                 # 抓取数据、输出表格、凭据一律不入库
+├── .gitattributes             # 统一 LF，避免跨平台 diff 噪音
 └── LICENSE                    # MIT
 ```
 
@@ -377,12 +409,39 @@ CI 在 Python 3.11 / 3.12 / 3.13 上自动执行，见 `.github/workflows/ci.yml
 
 | 文档 | 内容 |
 | --- | --- |
-| [项目主页](https://leafxcttlu-web.github.io/A-program-specifically-designed-to-search-for-it-s-MyGo--related-videos-on-Bilibili/) | 单文件介绍页（源码 `docs/index.html`，开 Pages 后可在线访问） |
+| [项目主页](https://leafxcttlu-web.github.io/MyGO-AveMujica-Archive/) | 单文件介绍页（源码 `docs/index.html`，开 Pages 后可在线访问） |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块职责、数据流、关键实现决策 |
 | [docs/TAXONOMY.md](docs/TAXONOMY.md) | 17 派系完整关键词表、打分与优先级规则 |
 | [docs/OUTPUT-FORMAT.md](docs/OUTPUT-FORMAT.md) | 输出文件清单、23 个字段字典、年度总结板块说明 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 2.0 → 2.1 → 2.1-R 的问题与修复记录 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献方式与提交前检查 |
+| [SECURITY.md](SECURITY.md) | 安全问题如何私下上报、凭据处理边界 |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则 |
+| [CHANGELOG（docs）](docs/CHANGELOG.md) | 版本演进记录 |
+| [Release v2.1-R](https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/releases/tag/v2.1-R) | 首个公开发布版本，含源码压缩包 |
+
+---
+
+## 关于作者
+
+| | |
+| --- | --- |
+| **制作人** | **Leafyezi** ｜ GitHub [@leafxcttlu-web](https://github.com/leafxcttlu-web) |
+| **项目起源** | 个人追番整理需求驱动的自用工具，2026 年整理为可复现的开源版本 |
+| **设计取向** | 宁可少收，不可错收 —— 分类结果必须能追溯到证据，拒绝「看起来像就算」 |
+| **反馈渠道** | 问题走 [Issue](https://github.com/leafxcttlu-web/MyGO-AveMujica-Archive/issues)；误判样本请附 BV 号与期望派系，这类反馈对本项目最有价值 |
+
+> 本人为独立开发者。本项目与 BanG Dream! 企划方、Bilibili、Pixiv、LOFTER
+> 及任何版权方**无隶属、无授权关系**；所有作品版权归原作者与企划方所有，
+> 程序只做本地整理，不做搬运与再分发。
+
+---
+
+## 致谢
+
+- [bilibili-api-python](https://github.com/Nemo2011/bilibili-api) —— 非官方 B 站接口封装（GPL-3.0-or-later），本项目经它获取搜索与标签数据。
+- [openpyxl](https://openpyxl.readthedocs.io/) —— xlsx 读写，支撑六列定宽导出与年度总结表。
+- 提供误判样本、中文表头样例和断点续跑反馈的使用者 —— 你们的案例直接塑造了证据制规则。
 
 ---
 
